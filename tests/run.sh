@@ -8,8 +8,9 @@ bin=tools/bin/luau
 [ -x "$bin" ] || { echo "missing $bin (see README)"; exit 1; }
 
 files=("$@")
+# macOS ships bash 3.2: no mapfile, so read the spec list by hand.
 if [ ${#files[@]} -eq 0 ]; then
-  mapfile -t files < <(find tests -name "*.spec.luau" | sort)
+  while IFS= read -r f; do files+=("$f"); done < <(find tests -name "*.spec.luau" | sort)
 fi
 
 fail=0
