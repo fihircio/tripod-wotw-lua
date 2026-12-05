@@ -22,22 +22,6 @@
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true
-      },
-      "Baseplate": {
-        "$className": "Part",
-        "$properties": {
-          "Size": [
-            4,
-            1,
-            4
-          ],
-          "Position": [
-            0,
-            -50,
-            0
-          ],
-          "Anchored": true
-        }
       }
     },
     "Lighting": {

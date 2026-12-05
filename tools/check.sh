@@ -21,4 +21,8 @@ done < <(find src tests -type f \( -name "*.luau" -o -name "*.lua" \) | sort)
 if [ "$fail" -eq 0 ]; then
   echo "parse ok: $count files"
 fi
+
+# Enum members the parser cannot know about.
+./tools/lint-roblox.sh || fail=1
+
 exit "$fail"

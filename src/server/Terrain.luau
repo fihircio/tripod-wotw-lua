@@ -321,10 +321,10 @@ function Terrain.generate(seed: number): Info
 			local cz = -HALF + (j - 0.5) * CELL
 			local cell = grid[i][j]
 			if cell.waterTop ~= nil then
-				fillColumn(cx, cz, FLOOR_Y, cell.top, Enum.Material.Dirt)
+				fillColumn(cx, cz, FLOOR_Y, cell.top, Enum.Material.Ground)
 				fillColumn(cx, cz, cell.top, cell.waterTop, Enum.Material.Water)
 			else
-				fillColumn(cx, cz, FLOOR_Y, cell.top - GRASS_LAYER, Enum.Material.Dirt)
+				fillColumn(cx, cz, FLOOR_Y, cell.top - GRASS_LAYER, Enum.Material.Ground)
 				fillColumn(cx, cz, cell.top - GRASS_LAYER, cell.top, if cell.basalt then Enum.Material.Basalt else Enum.Material.Grass)
 			end
 		end
