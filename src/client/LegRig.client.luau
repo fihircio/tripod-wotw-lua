@@ -64,6 +64,19 @@ local eye = makePart("Eye", Vector3.new(3.4, 3.4, 1.2), Color3.fromRGB(255, 96, 
 local emitter = makePart("Emitter", Vector3.new(5, 5, 5), Color3.fromRGB(120, 34, 24), Enum.Material.Neon, rig)
 emitter.Shape = Enum.PartType.Cylinder
 
+-- Searchlight: the machine's lamp, aimed by the pilot's camera. At night this is
+-- how the town is read and how a player finds anyone to harvest.
+local lamp = makePart("Searchlight", Vector3.new(1, 1, 1), Color3.fromRGB(255, 240, 210), Enum.Material.SmoothPlastic, rig)
+lamp.Transparency = 1
+local spot = Instance.new("SpotLight")
+spot.Angle = 62
+spot.Range = 150
+spot.Brightness = 4
+spot.Color = Color3.fromRGB(255, 234, 200)
+spot.Shadows = true
+spot.Face = Enum.NormalId.Front
+spot.Parent = lamp
+
 local tentacles: { Part } = {}
 for i = 1, 3 do
 	tentacles[i] = makePart("Tentacle" .. i, Vector3.new(1.2, 11, 1.2), flesh, Enum.Material.Slate, rig)
@@ -154,6 +167,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 	carapace.CFrame = chassisCF * CFrame.new(0, halfY + 0.6, -hoodSize.Z * 0.04) * CFrame.Angles(math.rad(-6), 0, 0)
 	dome.CFrame = chassisCF * CFrame.new(0, halfY + 2.6, -hoodSize.Z * 0.1)
 	eye.CFrame = chassisCF * CFrame.new(0, 1.2, -hoodSize.Z * 0.5 - 0.2)
+
+	-- Aim the lamp along the camera's look, but cast from the eye.
+	local camera = Workspace.CurrentCamera
+	local look = if camera then camera.CFrame.LookVector else fwd
+	local eyePos = eye.Position
+	lamp.CFrame = CFrame.lookAt(eyePos, eyePos + look)
 	emitter.CFrame = chassisCF * CFrame.new(0, -halfY - 1.6, -hoodSize.Z * 0.28) * CFrame.Angles(0, 0, math.rad(90))
 	for i, tentacle in ipairs(tentacles) do
 		local side = (i - 2) * 3.2

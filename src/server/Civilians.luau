@@ -111,6 +111,12 @@ local CIVS: { Civilian } = {}
 local MODELS: { Model } = {}
 local FOLDER: Folder? = nil
 local RNG = Random.new(Config.Chunk.Seed)
+
+-- Where people actually are: three seeded clusters, not a uniform sprinkle.
+local CLUSTERS: { { x: number, z: number } } = {}
+local CLUSTER_COUNT = 3
+local CLUSTER_RADIUS = 45
+local CLUSTER_BIAS = 0.78
 local STARTED = false
 local ELAPSED = 0
 local USED_JITTER: { [number]: boolean } = {}
@@ -203,8 +209,16 @@ local function randomSpot(spacing: number): Spot
 	local x = (minX + maxX) * 0.5
 	local z = (minZ + maxZ) * 0.5
 	for _ = 1, 48 do
-		x = RNG:NextNumber(minX, maxX)
-		z = RNG:NextNumber(minZ, maxZ)
+		-- Mostly near a cluster: a crowd you can find and sweep in one pass reads
+		-- far better than fourteen people scattered over half a kilometre.
+		if #CLUSTERS > 0 and RNG:NextNumber() < CLUSTER_BIAS then
+			local cluster = CLUSTERS[RNG:NextInteger(1, #CLUSTERS)]
+			x = math.clamp(cluster.x + RNG:NextNumber(-CLUSTER_RADIUS, CLUSTER_RADIUS), minX, maxX)
+			z = math.clamp(cluster.z + RNG:NextNumber(-CLUSTER_RADIUS, CLUSTER_RADIUS), minZ, maxZ)
+		else
+			x = RNG:NextNumber(minX, maxX)
+			z = RNG:NextNumber(minZ, maxZ)
+		end
 		local y = HEIGHT_AT(x, z)
 		if not isPit(x, z, y) and farFromOthers(x, z, spacing) then
 			return { x = x, z = z, y = y }
@@ -481,6 +495,18 @@ function Civilians.start(heightAt: HeightAt, getPod: GetPod, bounds: Bounds): Ap
 	end
 	STARTED = true
 	ELAPSED = 0
+
+	-- Lay the clusters out like a few inhabited blocks: staggered around the middle
+	-- of the chunk, so no run is confined to one corner.
+	CLUSTERS = {}
+	local midX = (BOUNDS.minX + BOUNDS.maxX) * 0.5
+	local midZ = (BOUNDS.minZ + BOUNDS.maxZ) * 0.5
+	local span = math.min(BOUNDS.maxX - BOUNDS.minX, BOUNDS.maxZ - BOUNDS.minZ) * 0.5
+	for i = 1, CLUSTER_COUNT do
+		local angle = (i / CLUSTER_COUNT) * math.pi * 2 + RNG:NextNumber(0, 0.6)
+		local radius = span * RNG:NextNumber(0.35, 0.7)
+		CLUSTERS[i] = { x = midX + math.cos(angle) * radius, z = midZ + math.sin(angle) * radius }
+	end
 
 	for _ = 1, Config.Civilians.Count do
 		Civilians.spawnOne(nil)
