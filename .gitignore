@@ -1,0 +1,7 @@
+tools/bin/
+build/
+.DS_Store
+*.rbxl
+*.rbxlx
+*.rbxlx.lock
+*.rbxl.lock
