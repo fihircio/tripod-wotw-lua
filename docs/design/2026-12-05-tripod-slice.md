@@ -56,9 +56,9 @@ humans, multiplayer-correct leg replication, sound assets, art pass, save/load.
 | Hip radius from pod centre | 5.5 |
 | Femur / tibia | 9.5 / 11.5 |
 | Hip height above planted feet (rest) | 16 |
-| Walk speed / accel / turn rate | 26 / 20 / 55°/s |
-| Step trigger distance | 6.5 studs |
-| Step duration / lift height | 0.42 s / 3.4 studs |
+| Walk speed / accel / turn rate | 22 / 20 / 55°/s |
+| Step trigger distance | 7.0 studs |
+| Step duration / lift height | 0.30 s / 3.4 studs |
 | Leg rest angles | 0°, 120°, 240° |
 | Beam cone half-angle / range | 28° / 75 studs |
 | Beam lift time / simultaneous grabs | 0.55 s / 3 |

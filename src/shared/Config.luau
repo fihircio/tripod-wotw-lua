@@ -7,7 +7,7 @@
 local Config = {
 	Pod = {
 		HoodSize = { 9, 7, 12 },
-		MaxSpeed = 26,
+		MaxSpeed = 22,
 		Accel = 20,
 		Decel = 26,
 		TurnRateDeg = 55,
@@ -20,10 +20,10 @@ local Config = {
 		HipRadius = 5.5,
 		HipHeight = 16,
 		RestAnglesDeg = { 0, 120, 240 },
-		StepTrigger = 6.5,
-		StepDuration = 0.42,
+		StepTrigger = 7.0,
+		StepDuration = 0.30,
 		StepLift = 3.4,
-		LeadTime = 0.22,
+		LeadTime = 0.18,
 	},
 
 	Chunk = {
