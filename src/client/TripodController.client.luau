@@ -90,13 +90,15 @@ task.spawn(function()
 		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
 			move -= 1
 		end
+		-- Sign convention, learned the hard way: CFrame.Angles(0, +yaw, 0) swings the
+		-- forward vector (-Z) toward -X, which is LEFT. So turn = +1 is a left turn.
 		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
-			turn -= 1
-		end
-		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
 			turn += 1
 		end
-		inputEvent:FireServer(move, turn)
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			turn -= 1
+		end
+		inputEvent:FireServer(move, turn, camera.CFrame.LookVector)
 		task.wait(1 / 20)
 	end
 end)

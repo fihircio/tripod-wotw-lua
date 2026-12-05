@@ -43,6 +43,13 @@ local Config = {
 		IdleRadius = 12,
 	},
 
+	-- The lamp on the eye. Half-angle is half the SpotLight's Angle (62), so the
+	-- server's idea of "in the light" matches what the player sees.
+	Spot = {
+		HalfAngleDeg = 31,
+		Range = 150,
+	},
+
 	Beam = {
 		HalfAngleDeg = 28,
 		Range = 75,

@@ -10,6 +10,8 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Cone = require(ReplicatedStorage.Shared.Cone)
+local Nerve = require(ReplicatedStorage.Shared.Nerve)
 
 export type Bounds = { minX: number, maxX: number, minZ: number, maxZ: number }
 
@@ -103,6 +105,9 @@ local HEIGHT_AT: HeightAt = function(_x: number, _z: number): number
 	return 0
 end
 local GET_POD: GetPod = function(): Vector3?
+	return nil
+end
+local GET_LIGHT: () -> { apex: Vector3, dir: Vector3 }? = function()
 	return nil
 end
 
@@ -312,7 +317,8 @@ local function step(dt: number)
 
 	local fleeSpeed = Config.Civilians.Speed
 	local idleSpeed = fleeSpeed * IDLE_SPEED
-	local fleeR2 = Config.Civilians.FleeRadius * Config.Civilians.FleeRadius
+	-- The lamp: where it is and where it points, refreshed once per frame.
+	local light = GET_LIGHT()
 	local idleR = Config.Civilians.IdleRadius
 	local minX = BOUNDS.minX + MARGIN
 	local maxX = BOUNDS.maxX - MARGIN
@@ -326,15 +332,26 @@ local function step(dt: number)
 			local dx: number
 			local dz: number
 			local speed: number
-			local fleeing = false
+			local mode: string = "wander"
 
 			if chasing then
 				local ox = c.x - podX
 				local oz = c.z - podZ
-				fleeing = ox * ox + oz * oz <= fleeR2
+				local dist = math.sqrt(ox * ox + oz * oz)
+				local lit = false
+				if light ~= nil and dist <= Config.Spot.Range then
+					lit = Cone.contains(
+						light.apex,
+						light.dir,
+						Config.Spot.HalfAngleDeg,
+						Config.Spot.Range,
+						Vector3.new(c.x, c.groundY + HALF_HEIGHT, c.z)
+					)
+				end
+				mode = Nerve.mode(lit, dist, Config.Civilians.FleeRadius)
 			end
 
-			if fleeing then
+			if mode ~= "wander" then
 				-- Run straight away from the pod, twisted by this body's own
 				-- angle so a crowd fans out instead of forming one line.
 				local ox = c.x - podX
@@ -347,7 +364,7 @@ local function step(dt: number)
 				local bz = oz / len
 				dx = bx * c.jitterCos - bz * c.jitterSin
 				dz = bx * c.jitterSin + bz * c.jitterCos
-				speed = fleeSpeed
+				speed = Nerve.speed(mode, fleeSpeed)
 			else
 				-- Idle: stroll to a target inside IdleRadius of home, re-targeting
 				-- on arrival or on a timer (never every frame).
@@ -413,7 +430,7 @@ local function step(dt: number)
 			local nx = math.clamp(c.x + dx * speed * dt, minX, maxX)
 			local nz = math.clamp(c.z + dz * speed * dt, minZ, maxZ)
 
-			if not fleeing then
+			if mode == "wander" then
 				-- Hard leash: idle wander never escapes IdleRadius of the spawn
 				-- point, however the wall slide above bent the path.
 				local hx = nx - c.spawnX
@@ -484,10 +501,18 @@ local API: Api = {
 	spawnOne = Civilians.spawnOne,
 }
 
-function Civilians.start(heightAt: HeightAt, getPod: GetPod, bounds: Bounds): Api
+function Civilians.start(
+	heightAt: HeightAt,
+	getPod: GetPod,
+	bounds: Bounds,
+	getLight: (() -> { apex: Vector3, dir: Vector3 }?)?
+): Api
 	HEIGHT_AT = heightAt
 	GET_POD = getPod
 	BOUNDS = bounds
+	if getLight ~= nil then
+		GET_LIGHT = getLight
+	end
 
 	if STARTED then
 		-- Already running: rebinding is enough, the bodies in the world stay put.

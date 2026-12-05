@@ -25,6 +25,7 @@ export type State = {
 	heightAt: HeightFn,
 	bounds: Bounds,
 	groundY: number,
+	aim: Vector3,
 }
 
 local EDGE_MARGIN = 14
@@ -95,6 +96,7 @@ function Tripod.spawn(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 		heightAt = heightAt,
 		bounds = bounds,
 		groundY = y - Config.Legs.HipHeight,
+		aim = Vector3.new(0, 0, -1),
 	}
 
 	model.Parent = workspace
@@ -114,13 +116,28 @@ function Tripod.get(player: Player): State?
 	return active[player]
 end
 
-function Tripod.setInput(player: Player, move: number, turn: number)
+function Tripod.setInput(player: Player, move: number, turn: number, aim: Vector3?)
 	local state = active[player]
 	if not state then
 		return
 	end
 	state.move = math.clamp(move, -1, 1)
 	state.turn = math.clamp(turn, -1, 1)
+	if aim and aim.Magnitude > 1e-3 then
+		state.aim = aim.Unit
+	end
+end
+
+-- Where the lamp is and what it is pointed at, for anything that cares whether a
+-- body is standing in the light.
+function Tripod.lightOf(player: Player): { apex: Vector3, dir: Vector3 }?
+	local state = active[player]
+	if not state then
+		return nil
+	end
+	local size = Config.Pod.HoodSize
+	local apex = (state.hood.CFrame * CFrame.new(0, 1.2, -size[3] * 0.5)).Position
+	return { apex = apex, dir = state.aim }
 end
 
 function Tripod.update(dt: number)

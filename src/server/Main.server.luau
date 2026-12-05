@@ -49,7 +49,13 @@ local function boot()
 			return nil
 		end
 		return Tripod.positionOf(players[1])
-	end, world.bounds)
+	end, world.bounds, function()
+		local players = Players:GetPlayers()
+		if #players == 0 then
+			return nil
+		end
+		return Tripod.lightOf(players[1])
+	end)
 
 	Harvest.start(civilians.list)
 
@@ -64,11 +70,12 @@ local function boot()
 		end
 		Tripod.spawn(player, world.spawnPoint, world.heightAt, world.bounds)
 
-		inputEvent.OnServerEvent:Connect(function(sender: Player, move: any, turn: any)
+		inputEvent.OnServerEvent:Connect(function(sender: Player, move: any, turn: any, aim: any)
 			if sender ~= player then
 				return
 			end
-			Tripod.setInput(player, tonumber(move) or 0, tonumber(turn) or 0)
+			local look = if typeof(aim) == "Vector3" then aim else nil
+			Tripod.setInput(player, tonumber(move) or 0, tonumber(turn) or 0, look)
 		end)
 	end
 
