@@ -6,10 +6,11 @@ order; each one names what "wrong" looks like.
 1. **Never three legs in the air.** Watch a full 360° turn and a 50-stud straight
    walk. At no point should more than one foot leave the ground. If two go up, the
    gait budget is being exceeded — check `StepDuration` against `Pod.MaxSpeed`.
-2. **Feet plant on what is there.** Walk onto a building roof and across a crater
-   rim. The foot should sit on the surface, not hover above it and not sink into it.
-   A hovering foot means the ground raycast is missing the part; a sinking one means
-   `heightAt` and the voxels disagree.
+2. **Feet plant on what is there, walls stay walls.** Walk across a crater rim: the
+   foot should sit on the surface, not hover above it and not sink into it. Walk into
+   a building: the machine should stop, not pass through and not climb the wall (a
+   12-stud building is above the 9-stud climb limit; a low ruin is meant to be
+   climbable). A hovering foot means the ground raycast is missing the part.
 3. **No hyperextension.** On the steepest crater rim, the uphill knee must stay bent.
    A straight, locked leg (or one that flips outward) means the foot target exceeded
    `Femur + Tibia`; the `IK.solve` reach flag should have caught it — check that the

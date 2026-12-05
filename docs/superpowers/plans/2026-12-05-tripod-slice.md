@@ -220,3 +220,32 @@ assert(math.abs(g.bodyHeight - 16) < 1.5, "body holds rest height on flat ground
 - [ ] **Step 2:** Write `docs/playtest.md`: the five things to check (no three-leg lift, feet plant on roofs, no hyperextension on crater rims, civilians flee and get caught, counter increments)
 - [ ] **Step 3:** Write `README.md`: how to build, how to serve with `rojo serve`, where the knobs are
 - [ ] **Step 4:** Commit
+---
+
+## Execution notes (what differed from this plan)
+
+Rulings made while executing inline; each one is the spec's intent where the plan's
+letter would have shipped something worse.
+
+- **Gait allows at most one foot in the air, always.** The plan mentioned a bounding
+  gait at sprint speed; the slice never leaves two planted. The stride numbers were
+  retuned so this holds at top speed (`StepTrigger 7.0`, `StepDuration 0.30`,
+  `MaxSpeed 22`): the sustainable speed of the gait is `3 x StepTrigger / (3 x
+  StepDuration)`, and 26 studs/s on the original numbers would have dragged the feet.
+- **Terrain bakes craters and the river into the cell fill instead of carving with
+  `FillBall`.** The terrain agent found that a carved ball and an analytic bowl
+  disagree, which breaks the requirement that `heightAt` matches the voxels. Measured
+  agreement is now exact (0.0000 studs), not "about one stud". Voxels are 4-stud, so
+  the surface quantises to 4 studs, not 16.
+- **The walker probes the world with a raycast, not with `heightAt`.** `heightAt` is a
+  16-stud cell lookup, which made the hood ride a staircase. The server casts down
+  from 400 studs each frame and stands the machine on whatever it hits, with
+  `heightAt` as the fallback, and refuses any step taller than 9 studs. Consequence:
+  buildings are walls, not roofs, in this slice.
+- **The harvest cooldown compares with an epsilon.** `os.clock` deltas are not exactly
+  representable; a request at the cooldown edge is ready, not early.
+- **Interface drift, accepted:** civilians shipped `start(heightAt, getPod, bounds) ->
+  Api` rather than `spawn(count, heightAt)` + `list()`. Task 8's text was superseded by
+  this signature; `Main.server.luau` uses it.
+- **Civilians fan out by de-duplicated jitter.** Fifteen 3° slots across ±22°, drawn
+  once per body, so a crowd never runs as one line.

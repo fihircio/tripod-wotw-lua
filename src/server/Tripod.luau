@@ -24,38 +24,33 @@ export type State = {
 	turn: number,
 	heightAt: HeightFn,
 	bounds: Bounds,
+	groundY: number,
 }
 
 local EDGE_MARGIN = 14
 local active: { [Player]: State } = {}
 local started = false
 
--- Terrain answers in 16-stud cells, so a raw lookup makes the hood ride a
--- staircase: a visible jolt every cell boundary on a slope. Blend the four
--- surrounding cell heights instead. The legs still raycast the real voxels, so
--- this only smooths the body, never the feet.
-local CELL = Config.Chunk.Cell
-local HALF_CHUNK = Config.Chunk.Size * 0.5
+-- The walker stands on whatever is under it: terrain, a roof, rubble. A raycast
+-- answers that exactly (and agrees with what the legs plant on), with heightAt as
+-- the fallback when nothing is hit. Buildings therefore block the machine instead
+-- of letting it glide through a wall.
+local surfaceParams = RaycastParams.new()
+surfaceParams.FilterType = Enum.RaycastFilterType.Exclude
 
-local function smoothHeight(heightAt: HeightFn, x: number, z: number): number
-	local gx = (x + HALF_CHUNK) / CELL - 0.5
-	local gz = (z + HALF_CHUNK) / CELL - 0.5
-	local i0 = math.floor(gx)
-	local j0 = math.floor(gz)
-	local fx = gx - i0
-	local fz = gz - j0
+-- Bigger than this and the step is a wall, not a slope. Terrain steps are
+-- 4-stud voxels, so 9 clears any hill while a 12+ stud building still blocks.
+local MAX_CLIMB = 9
 
-	local function at(i: number, j: number): number
-		return heightAt(-HALF_CHUNK + (i + 0.5) * CELL, -HALF_CHUNK + (j + 0.5) * CELL)
+local function surfaceAt(state: State, x: number, z: number): number
+	local fallback = state.heightAt(x, z)
+	local tripodModel = state.model
+	surfaceParams.FilterDescendantsInstances = { tripodModel }
+	local result = workspace:Raycast(Vector3.new(x, 400, z), Vector3.new(0, -800, 0), surfaceParams)
+	if result then
+		return result.Position.Y
 	end
-
-	local h00 = at(i0, j0)
-	local h10 = at(i0 + 1, j0)
-	local h01 = at(i0, j0 + 1)
-	local h11 = at(i0 + 1, j0 + 1)
-	local near = h00 + (h10 - h00) * fx
-	local far = h01 + (h11 - h01) * fx
-	return near + (far - near) * fz
+	return fallback
 end
 
 local function forwardOf(yaw: number): Vector3
@@ -99,6 +94,7 @@ function Tripod.spawn(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 		turn = 0,
 		heightAt = heightAt,
 		bounds = bounds,
+		groundY = y - Config.Legs.HipHeight,
 	}
 
 	model.Parent = workspace
@@ -145,14 +141,23 @@ function Tripod.update(dt: number)
 		end
 
 		local fwd = forwardOf(state.yaw)
-		local nextX = state.hood.Position.X + fwd.X * state.speed * dt
-		local nextZ = state.hood.Position.Z + fwd.Z * state.speed * dt
-		local x, z = clampToBounds(state, nextX, nextZ)
-		if x ~= nextX or z ~= nextZ then
+		local wantX = state.hood.Position.X + fwd.X * state.speed * dt
+		local wantZ = state.hood.Position.Z + fwd.Z * state.speed * dt
+		local x, z = clampToBounds(state, wantX, wantZ)
+		if x ~= wantX or z ~= wantZ then
 			state.speed *= 0.5
 		end
 
-		local y = smoothHeight(state.heightAt, x, z) + Config.Legs.HipHeight
+		local target = surfaceAt(state, x, z)
+		if target - state.groundY > MAX_CLIMB then
+			-- A wall, a building, a crater face: it does not climb, it leans on it.
+			x, z = state.hood.Position.X, state.hood.Position.Z
+			state.speed *= 0.2
+			target = state.groundY
+		end
+
+		state.groundY += (target - state.groundY) * math.min(1, dt * 8)
+		local y = state.groundY + Config.Legs.HipHeight
 		state.hood.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, state.yaw, 0)
 	end
 end
