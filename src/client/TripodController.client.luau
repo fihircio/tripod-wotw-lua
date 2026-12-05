@@ -1,0 +1,149 @@
+--!strict
+-- Pilot: keyboard into the server, chase camera, harvester beam on the mouse.
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Config = require(Shared:WaitForChild("Config"))
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local player = Players.LocalPlayer
+local camera = Workspace.CurrentCamera
+
+local tripod = Workspace:WaitForChild("Tripod", 30)
+if not tripod then
+	error("no Tripod in workspace")
+end
+local hood = tripod:WaitForChild("Hood", 15) :: BasePart
+
+local inputEvent = Remotes.get("TripodInput")
+local harvestEvent = Remotes.get("Harvest")
+
+camera.CameraType = Enum.CameraType.Scriptable
+UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
+
+local yawOffset = 0
+local pitch = 0.30
+local firing = false
+
+UserInputService.InputChanged:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseMovement then
+		yawOffset -= input.Delta.X * 0.004
+		pitch = math.clamp(pitch + input.Delta.Y * 0.003, 0.05, 1.05)
+	end
+end)
+
+UserInputService.InputBegan:Connect(function(input: InputObject, processed: boolean)
+	if processed then
+		return
+	end
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		firing = true
+	end
+end)
+
+UserInputService.InputEnded:Connect(function(input: InputObject)
+	if input.UserInputType == Enum.UserInputType.MouseButton1 then
+		firing = false
+	end
+end)
+
+local function podYaw(): number
+	local look = hood.CFrame.LookVector
+	return math.atan2(-look.X, -look.Z)
+end
+
+local function aimPoint(): Vector3
+	local origin = camera.CFrame.Position
+	local direction = camera.CFrame.LookVector
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Exclude
+	params.FilterDescendantsInstances = { Workspace:FindFirstChild("TripodRig") }
+	local result = Workspace:Raycast(origin, direction * 400, params)
+	if result then
+		return result.Position
+	end
+	return origin + direction * Config.Beam.Range
+end
+
+local function updateCamera(dt: number)
+	local pos = hood.Position
+	local target = pos + Vector3.new(0, 6, 0)
+	local yaw = podYaw() + yawOffset
+	local back = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
+	local distance = 48
+	local camPos = target + back * (distance * math.cos(pitch)) + Vector3.new(0, distance * math.sin(pitch), 0)
+	camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camPos, target + Vector3.new(0, 3, 0)), math.clamp(dt * 8, 0, 1))
+end
+
+-- Input to the server at 20 Hz; the walker integrates on its own clock.
+task.spawn(function()
+	while true do
+		local move = 0
+		local turn = 0
+		if UserInputService:IsKeyDown(Enum.KeyCode.W) then
+			move += 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.S) then
+			move -= 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.A) then
+			turn -= 1
+		end
+		if UserInputService:IsKeyDown(Enum.KeyCode.D) then
+			turn += 1
+		end
+		inputEvent:FireServer(move, turn)
+		task.wait(1 / 20)
+	end
+end)
+
+-- Beam: a live cone while the button is down, a harvest request at FireHz.
+local beamFolder = Instance.new("Folder")
+beamFolder.Name = "TripodBeam"
+beamFolder.Parent = Workspace
+
+local beam = Instance.new("Part")
+beam.Name = "Beam"
+beam.Anchored = true
+beam.CanCollide = false
+beam.CanQuery = false
+beam.CanTouch = false
+beam.Material = Enum.Material.Neon
+beam.Color = Color3.fromRGB(255, 96, 48)
+beam.Transparency = 0.62
+beam.Size = Vector3.new(1.6, 1.6, 4)
+beam.Parent = beamFolder
+
+local beamLight = Instance.new("PointLight")
+beamLight.Brightness = 3
+beamLight.Range = 40
+beamLight.Color = Color3.fromRGB(255, 110, 60)
+beamLight.Parent = beam
+
+task.spawn(function()
+	local interval = 1 / Config.Beam.FireHz
+	while true do
+		if firing then
+			local point = aimPoint()
+			harvestEvent:FireServer(point)
+
+			local from = hood.Position + Vector3.new(0, -6, 0)
+			local delta = point - from
+			local length = delta.Magnitude
+			if length > 1 then
+				beam.Size = Vector3.new(1.6, 1.6, length)
+				beam.CFrame = CFrame.lookAt(from + delta * 0.5, point)
+				beam.Transparency = 0.62
+			end
+		else
+			beam.Transparency = 1
+		end
+		task.wait(interval)
+	end
+end)
+
+RunService.RenderStepped:Connect(updateCamera)
