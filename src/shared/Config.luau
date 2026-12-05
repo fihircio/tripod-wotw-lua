@@ -6,24 +6,24 @@
 -- well as by Roblox, so it must not touch engine globals.
 local Config = {
 	Pod = {
-		HoodSize = { 9, 7, 12 },
-		MaxSpeed = 22,
-		Accel = 20,
-		Decel = 26,
-		TurnRateDeg = 55,
+		HoodSize = { 12, 9, 16 },
+		MaxSpeed = 24,
+		Accel = 18,
+		Decel = 24,
+		TurnRateDeg = 45,
 	},
 
 	Legs = {
-		Femur = 9.5,
-		Tibia = 11.5,
-		FootSize = 2.2,
-		HipRadius = 5.5,
-		HipHeight = 16,
+		Femur = 13,
+		Tibia = 16,
+		FootSize = 3,
+		HipRadius = 7,
+		HipHeight = 22,
 		RestAnglesDeg = { 0, 120, 240 },
-		StepTrigger = 7.0,
-		StepDuration = 0.30,
-		StepLift = 3.4,
-		LeadTime = 0.18,
+		StepTrigger = 9,
+		StepDuration = 0.34,
+		StepLift = 4.5,
+		LeadTime = 0.2,
 	},
 
 	Chunk = {

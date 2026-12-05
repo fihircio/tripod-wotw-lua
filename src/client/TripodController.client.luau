@@ -74,7 +74,7 @@ local function updateCamera(dt: number)
 	local target = pos + Vector3.new(0, 6, 0)
 	local yaw = podYaw() + yawOffset
 	local back = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
-	local distance = 48
+	local distance = 62
 	local camPos = target + back * (distance * math.cos(pitch)) + Vector3.new(0, distance * math.sin(pitch), 0)
 	camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camPos, target + Vector3.new(0, 3, 0)), math.clamp(dt * 8, 0, 1))
 end
@@ -119,9 +119,10 @@ beam.Size = Vector3.new(1.6, 1.6, 4)
 beam.Parent = beamFolder
 
 local beamLight = Instance.new("PointLight")
-beamLight.Brightness = 3
-beamLight.Range = 40
+beamLight.Brightness = 4
+beamLight.Range = 48
 beamLight.Color = Color3.fromRGB(255, 110, 60)
+beamLight.Enabled = false
 beamLight.Parent = beam
 
 task.spawn(function()
@@ -135,12 +136,14 @@ task.spawn(function()
 			local delta = point - from
 			local length = delta.Magnitude
 			if length > 1 then
-				beam.Size = Vector3.new(1.6, 1.6, length)
+				beam.Size = Vector3.new(2.2, 2.2, length)
 				beam.CFrame = CFrame.lookAt(from + delta * 0.5, point)
-				beam.Transparency = 0.62
+				beam.Transparency = 0.58
 			end
+			beamLight.Enabled = true
 		else
 			beam.Transparency = 1
+			beamLight.Enabled = false
 		end
 		task.wait(interval)
 	end

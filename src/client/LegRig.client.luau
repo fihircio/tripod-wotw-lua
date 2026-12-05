@@ -1,7 +1,7 @@
 --!strict
--- Local visual rig for the walker: chassis, three legs, emitter. Runs the gait
--- solver and two-bone IK every frame against the replicated anchor, so the walk
--- lives at frame rate while the server keeps the position honest.
+-- Local visual rig for the walker: carapace, eye, tentacles, three jointed legs.
+-- Runs the gait solver and two-bone IK every frame against the replicated anchor,
+-- so the walk lives at frame rate while the server keeps the position honest.
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -48,20 +48,35 @@ local function makePart(name: string, size: Vector3, colour: Color3, material: E
 	return part
 end
 
-local hoodSize = Vector3.new(Config.Pod.HoodSize[1], Config.Pod.HoodSize[2], Config.Pod.HoodSize[3])
-local chassis = makePart("Chassis", hoodSize, Color3.fromRGB(52, 46, 43), Enum.Material.Metal, rig)
-local dome = makePart("Dome", Vector3.new(hoodSize.X * 0.62, 2.4, hoodSize.Z * 0.5), Color3.fromRGB(66, 58, 54), Enum.Material.DiamondPlate, rig)
-local emitter = makePart("Emitter", Vector3.new(3.2, 3.2, 3.2), Color3.fromRGB(120, 40, 28), Enum.Material.Neon, rig)
-emitter.Shape = Enum.PartType.Cylinder
-emitter.CFrame = CFrame.new(0, 0, 0)
+local hull = Color3.fromRGB(44, 42, 40)
+local plating = Color3.fromRGB(58, 52, 46)
+local flesh = Color3.fromRGB(34, 30, 28)
 
-type LegParts = { femur: Part, tibia: Part, foot: Part, wasDown: boolean }
+local hoodSize = Vector3.new(Config.Pod.HoodSize[1], Config.Pod.HoodSize[2], Config.Pod.HoodSize[3])
+local halfY = hoodSize.Y * 0.5
+
+local chassis = makePart("Chassis", hoodSize, hull, Enum.Material.Metal, rig)
+local carapace = makePart("Carapace", Vector3.new(hoodSize.X * 0.92, 2.2, hoodSize.Z * 0.9), plating, Enum.Material.DiamondPlate, rig)
+local dome = makePart("Dome", Vector3.new(hoodSize.X * 0.55, 3, hoodSize.Z * 0.42), plating, Enum.Material.Metal, rig)
+-- The eye: the one bright thing on the machine, so the player can read which way
+-- it is looking and where the beam comes from.
+local eye = makePart("Eye", Vector3.new(3.4, 3.4, 1.2), Color3.fromRGB(255, 96, 52), Enum.Material.Neon, rig)
+local emitter = makePart("Emitter", Vector3.new(5, 5, 5), Color3.fromRGB(120, 34, 24), Enum.Material.Neon, rig)
+emitter.Shape = Enum.PartType.Cylinder
+
+local tentacles: { Part } = {}
+for i = 1, 3 do
+	tentacles[i] = makePart("Tentacle" .. i, Vector3.new(1.2, 11, 1.2), flesh, Enum.Material.Slate, rig)
+end
+
+type LegParts = { femur: Part, tibia: Part, foot: Part, knee: Part, wasDown: boolean }
 local legParts: { LegParts } = {}
 for i = 1, 3 do
 	legParts[i] = {
-		femur = makePart("Femur" .. i, Vector3.new(1, 1, legCfg.Femur), Color3.fromRGB(48, 44, 42), Enum.Material.Metal, rig),
-		tibia = makePart("Tibia" .. i, Vector3.new(0.7, 0.7, legCfg.Tibia), Color3.fromRGB(40, 37, 36), Enum.Material.Metal, rig),
-		foot = makePart("Foot" .. i, Vector3.new(legCfg.FootSize, 1.1, legCfg.FootSize * 1.3), Color3.fromRGB(30, 28, 27), Enum.Material.Slate, rig),
+		femur = makePart("Femur" .. i, Vector3.new(1.6, 1.6, legCfg.Femur), hull, Enum.Material.Metal, rig),
+		tibia = makePart("Tibia" .. i, Vector3.new(1.25, 1.25, legCfg.Tibia), Color3.fromRGB(38, 35, 34), Enum.Material.Metal, rig),
+		foot = makePart("Foot" .. i, Vector3.new(legCfg.FootSize, 1.4, legCfg.FootSize * 1.35), Color3.fromRGB(28, 26, 25), Enum.Material.Slate, rig),
+		knee = makePart("Knee" .. i, Vector3.new(2.4, 2.4, 2.4), plating, Enum.Material.Metal, rig),
 		wasDown = true,
 	}
 end
@@ -71,8 +86,7 @@ rayParams.FilterType = Enum.RaycastFilterType.Exclude
 rayParams.FilterDescendantsInstances = { rig, hood }
 
 local function groundAt(x: number, z: number, fromY: number): number
-	local origin = Vector3.new(x, fromY + 40, z)
-	local result = Workspace:Raycast(origin, Vector3.new(0, -400, 0), rayParams)
+	local result = Workspace:Raycast(Vector3.new(x, fromY + 40, z), Vector3.new(0, -400, 0), rayParams)
 	if result then
 		return result.Position.Y
 	end
@@ -80,7 +94,7 @@ local function groundAt(x: number, z: number, fromY: number): number
 end
 
 local function surfaceNormal(at: Vector3): Vector3
-	local result = Workspace:Raycast(at + Vector3.new(0, 20, 0), Vector3.new(0, -80, 0), rayParams)
+	local result = Workspace:Raycast(at + Vector3.new(0, 24, 0), Vector3.new(0, -90, 0), rayParams)
 	if result then
 		return result.Normal
 	end
@@ -98,18 +112,18 @@ local function placeSegment(part: Part, from: Vector3, to: Vector3, thickness: n
 end
 
 local function footfallDust(at: Vector3)
-	local puff = makePart("Puff", Vector3.new(3, 0.4, 3), Color3.fromRGB(120, 105, 92), Enum.Material.Sand, dust)
-	puff.CFrame = CFrame.new(at + Vector3.new(0, 0.4, 0))
-	puff.Transparency = 0.55
-	local goal = { Size = Vector3.new(9, 0.2, 9), Transparency = 1 }
-	local tween = TweenService:Create(puff, TweenInfo.new(0.55, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal)
-	tween:Play()
-	Debris:AddItem(puff, 0.7)
+	local puff = makePart("Puff", Vector3.new(4, 0.5, 4), Color3.fromRGB(120, 105, 92), Enum.Material.Sand, dust)
+	puff.CFrame = CFrame.new(at + Vector3.new(0, 0.5, 0))
+	puff.Transparency = 0.5
+	local goal = { Size = Vector3.new(13, 0.2, 13), Transparency = 1 }
+	TweenService:Create(puff, TweenInfo.new(0.7, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), goal):Play()
+	Debris:AddItem(puff, 0.85)
 end
 
 local gait = Gait.new(legCfg, Vector3.new)
 local lastPos = hood.Position
 local upSmooth = Vector3.new(0, 1, 0)
+local bobPhase = 0
 
 RunService.RenderStepped:Connect(function(dt: number)
 	local pos = hood.Position
@@ -126,26 +140,40 @@ RunService.RenderStepped:Connect(function(dt: number)
 		end,
 	})
 
-	-- Lean the hood into the slope it is standing on, but lag it: a heavy machine
-	-- does not snap its head around.
+	-- Lean into the slope, but lag it: a heavy machine does not snap its head.
 	local normal = surfaceNormal(pos)
 	upSmooth = upSmooth:Lerp(normal, math.clamp(dt * 4, 0, 1))
-	local chassisCF = CFrame.lookAt(pos, pos + fwd, upSmooth)
+
+	-- Slow vertical breathing on the body, synced to how fast the legs are working.
+	bobPhase += dt * (2.2 + math.abs(velocity.Magnitude) * 0.18)
+	local bob = math.sin(bobPhase) * 0.45
+	local bodyPos = pos + Vector3.new(0, bob, 0)
+	local chassisCF = CFrame.lookAt(bodyPos, bodyPos + fwd, upSmooth)
+
 	chassis.CFrame = chassisCF
-	dome.CFrame = chassisCF * CFrame.new(0, hoodSize.Y * 0.5 + 0.9, -hoodSize.Z * 0.12)
-	emitter.CFrame = chassisCF * CFrame.new(0, -hoodSize.Y * 0.5 - 1.2, -hoodSize.Z * 0.3) * CFrame.Angles(0, 0, math.rad(90))
+	carapace.CFrame = chassisCF * CFrame.new(0, halfY + 0.6, -hoodSize.Z * 0.04) * CFrame.Angles(math.rad(-6), 0, 0)
+	dome.CFrame = chassisCF * CFrame.new(0, halfY + 2.6, -hoodSize.Z * 0.1)
+	eye.CFrame = chassisCF * CFrame.new(0, 1.2, -hoodSize.Z * 0.5 - 0.2)
+	emitter.CFrame = chassisCF * CFrame.new(0, -halfY - 1.6, -hoodSize.Z * 0.28) * CFrame.Angles(0, 0, math.rad(90))
+	for i, tentacle in ipairs(tentacles) do
+		local side = (i - 2) * 3.2
+		tentacle.CFrame = chassisCF
+			* CFrame.new(side, -halfY - 4.6, -hoodSize.Z * 0.34)
+			* CFrame.Angles(math.rad(14), 0, math.rad(side * 1.5))
+	end
 
 	for i, parts in ipairs(legParts) do
 		local foot = gait.feet[i]
 		if foot then
 			local rest = foot.rest
-			local hip = pos + rest
+			local hip = bodyPos + rest
 			local pole = rest.Unit
 			local knee, reachable = IK.solve(hip, foot.pos, pole, legCfg.Femur, legCfg.Tibia)
 
-			placeSegment(parts.femur, hip, knee, 1.05)
-			placeSegment(parts.tibia, knee, foot.pos, 0.85)
-			parts.foot.CFrame = CFrame.new(foot.pos + Vector3.new(0, 0.55, 0))
+			placeSegment(parts.femur, hip, knee, 1.6)
+			placeSegment(parts.tibia, knee, foot.pos, 1.25)
+			parts.knee.CFrame = CFrame.new(knee, foot.pos)
+			parts.foot.CFrame = CFrame.new(foot.pos + Vector3.new(0, 0.7, 0))
 			parts.foot.Transparency = if reachable then 0 else 0.35
 
 			if foot.planted and not parts.wasDown then
