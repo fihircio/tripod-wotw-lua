@@ -49,3 +49,19 @@ world down silently again.
 - `Shield.Regen` 8/s against `Survivors.Cooldown` 4.5 s: sustained fire beats regen,
   which is the intent (you must break line of sight, not out-heal).
 - `Health.Regen` 1.5/s is deliberately poor: hull damage is the thing you feel.
+## Run over (what changed)
+
+- **Down no longer heals in place.** Hull at zero sets `Downed`; the machine kneels,
+  input is cut, and after `Config.Run.OverDelay` (6 s) the run ends.
+- **What carries over:** `Total` (lifetime harvest) and `Run` (run number).
+  `Captures` resets each run, because it is the run's score, not the account's.
+- **What is rebuilt:** the chunk is reseeded (`Terrain.generate(random seed)`), the
+  town and terrain are replaced, the crowd and the launchers are reset onto the new
+  ground, and `Tripod.reset` puts the machine down undamaged at the new spawn.
+- **Resets are per module:** `Civilians.reset`, `Waves.reset`, `Survivors.reset`.
+  Each rebinds through its own `start()` first, so the new `heightAt` is in force
+  before anything is placed.
+- **The client follows:** a hood jump over 60 studs re-seeds the gait solver, so the
+  legs do not stretch from the old chunk into the new one.
+- **Failure is contained:** if the reseed throws, the tape names it and the pilot is
+  put back on their feet at half hull rather than left down forever.

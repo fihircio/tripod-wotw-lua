@@ -2,6 +2,7 @@
 -- Local visual rig for the walker: carapace, eye, tentacles, three jointed legs.
 -- Runs the gait solver and two-bone IK every frame against the replicated anchor,
 -- so the walk lives at frame rate while the server keeps the position honest.
+local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
@@ -178,10 +179,23 @@ local bobPhase = 0
 
 RunService.RenderStepped:Connect(function(dt: number)
 	local pos = hood.Position
+
+	-- The world was reseeded and the machine moved to new ground. Feet remembered
+	-- from the old chunk would stretch a leg across the map before catching up.
+	if (pos - lastPos).Magnitude > 60 then
+		gait = Gait.new(legCfg, Vector3.new)
+		lastPos = pos
+	end
+
 	local velocity = (pos - lastPos) / math.max(dt, 1e-3)
 	lastPos = pos
 
 	local fwd = hood.CFrame.LookVector
+	local downed = Players.LocalPlayer:GetAttribute("Downed") == true
+
+	-- Down: the legs stop where they are and the body settles. A dead machine that
+	-- keeps walking would undo the whole point of the fail state.
+	if not downed then
 	gait = Gait.step(gait, dt, {
 		origin = pos,
 		forward = fwd,
@@ -190,6 +204,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 			return groundAt(x, z, pos.Y)
 		end,
 	})
+	end
 
 	-- Lean into the slope, but lag it: a heavy machine does not snap its head.
 	local normal = surfaceNormal(pos)
@@ -197,9 +212,12 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 	-- Slow vertical breathing on the body, synced to how fast the legs are working.
 	bobPhase += dt * (2.2 + math.abs(velocity.Magnitude) * 0.18)
-	local bob = math.sin(bobPhase) * 0.45
+	local bob = if downed then 0 else math.sin(bobPhase) * 0.45
 	local bodyPos = pos + Vector3.new(0, bob, 0)
 	local chassisCF = CFrame.lookAt(bodyPos, bodyPos + fwd, upSmooth)
+	if downed then
+		chassisCF = chassisCF * CFrame.new(0, -4.5, 0) * CFrame.Angles(math.rad(14), 0, math.rad(9))
+	end
 
 	chassis.CFrame = chassisCF
 	carapace.CFrame = chassisCF * CFrame.new(0, halfY + 0.6, -hoodSize.Z * 0.04) * CFrame.Angles(math.rad(-6), 0, 0)

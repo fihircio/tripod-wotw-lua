@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local DestructionRules = require(Shared:WaitForChild("DestructionRules"))
+local Debris = game:GetService("Debris")
 
 local Destruction = {}
 
@@ -63,30 +64,74 @@ local function distanceTo(point: Vector3, part: BasePart): number
 	return (localPoint - clamped).Magnitude
 end
 
--- Unanchor the part and throw it away from the beam. Closer parts get the full
--- shove; the edge of the scorch radius gets a quarter of it.
-local function shatter(part: BasePart, point: Vector3, dir: Vector3, radius: number)
+-- Tear the part into chunks and throw them away from the beam. A single unanchored
+-- box reads as a wall sliding; eight pieces with their own spin reads as a wall
+-- coming apart, which is what the beam is supposed to do.
+local function fracture(part: BasePart, point: Vector3, dir: Vector3, radius: number): number
 	part:SetAttribute(SCORCHED, true)
-	part.Anchored = false
 
-	-- Mostly downrange with the beam, partly out from the landing point, so a wall
-	-- peels outward instead of everything falling along one line.
-	local away = part.Position - point
-	away = Vector3.new(away.X, 0, away.Z)
-	local push = dir.Unit * 0.6
-	if away.Magnitude > 1e-3 then
-		push += away.Unit * 0.4
+	local cfg = Config.Destruction
+	local divisions = math.max(1, math.floor(cfg.ChunksPerBuilding ^ (1 / 3) + 0.5))
+	local originalCF = part.CFrame
+	local originalSize = part.Size
+	local pieceSize = originalSize / divisions
+	local parent = part.Parent
+	local created = 0
+
+	local function falloffAt(at: Vector3): number
+		return math.clamp(1 - (at - point).Magnitude / radius, 0.2, 1)
 	end
-	if push.Magnitude < 1e-3 then
-		push = Vector3.new(0, 0, -1)
+
+	for ix = 1, divisions do
+		for iy = 1, divisions do
+			for iz = 1, divisions do
+				local offset = Vector3.new(
+					(ix - (divisions + 1) / 2) * pieceSize.X,
+					(iy - (divisions + 1) / 2) * pieceSize.Y,
+					(iz - (divisions + 1) / 2) * pieceSize.Z
+				)
+
+				local piece = Instance.new("Part")
+				piece.Name = "Debris"
+				piece.Size = pieceSize
+				piece.CFrame = originalCF * CFrame.new(offset)
+				piece.Anchored = false
+				piece.CanCollide = true
+				piece.CanQuery = false
+				piece.Material = part.Material
+				piece.Color = part.Color
+				piece.TopSurface = Enum.SurfaceType.Smooth
+				piece.BottomSurface = Enum.SurfaceType.Smooth
+				piece:SetAttribute(SCORCHED, true)
+
+				local at = piece.Position
+				local away = at - point
+				local push = dir.Unit * 0.55
+				if away.Magnitude > 1e-3 then
+					push += away.Unit * 0.45
+				end
+				if push.Magnitude < 1e-3 then
+					push = Vector3.new(0, 0, -1)
+				end
+				local falloff = falloffAt(at)
+				piece.AssemblyLinearVelocity = push.Unit * (cfg.BlastSpeed * falloff)
+					+ Vector3.new(0, cfg.BlastLift * falloff, 0)
+				piece.AssemblyAngularVelocity = Vector3.new(
+					(math.random() - 0.5) * 2 * cfg.BlastSpin,
+					(math.random() - 0.5) * 2 * cfg.BlastSpin,
+					(math.random() - 0.5) * 2 * cfg.BlastSpin
+				)
+
+				piece.Parent = parent
+				-- Debris must not become geography: it is scenery, not permanence.
+				Debris:AddItem(piece, cfg.DebrisLifetime)
+				created += 1
+			end
+		end
 	end
-	local falloff = math.clamp(1 - distanceTo(point, part) / radius, 0.25, 1)
-	part.AssemblyLinearVelocity = push.Unit * (BLAST_SPEED * falloff) + Vector3.new(0, BLAST_LIFT * falloff, 0)
-	part.AssemblyAngularVelocity = Vector3.new(
-		(math.random() - 0.5) * 2 * BLAST_SPIN,
-		(math.random() - 0.5) * 2 * BLAST_SPIN,
-		(math.random() - 0.5) * 2 * BLAST_SPIN
-	)
+
+	part:Destroy()
+	return created
 end
 
 -- Grass -> basalt in a slab around the landing point. The vertical half-extent is
@@ -151,13 +196,15 @@ function Destruction.impact(point: Vector3, dir: Vector3)
 		end
 
 		for _, part in ipairs(ready) do
-			local after, allowed = DestructionRules.budget(spent, 1, cfg.MaxPartsPerSecond, 0)
+			-- A fracture makes ChunksPerBuilding bodies, so it pays for all of them.
+			local cost = cfg.ChunksPerBuilding
+			local after, allowed = DestructionRules.budget(spent, cost, cfg.MaxPartsPerSecond, 0)
 			if not allowed then
 				break
 			end
 			spent = after
 			heat[part] = nil
-			shatter(part, point, dir, cfg.ScorchRadius)
+			fracture(part, point, dir, cfg.ScorchRadius)
 		end
 	end
 

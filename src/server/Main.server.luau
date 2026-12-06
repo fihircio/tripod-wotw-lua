@@ -1,5 +1,6 @@
 --!strict
--- Server entry point: build the world, then run the one player's walker.
+-- Server entry point: build a world, run the walker, and run it again when the
+-- machine falls.
 --
 -- Three things this file is careful about, all learned the hard way:
 --   * Terrain generation takes seconds, so a PlayerAdded connection made after it
@@ -25,7 +26,6 @@ local function publish(name: string, message: string)
 	created.Parent = ReplicatedStorage
 end
 
--- Runs a subsystem and reports its failure without stopping the rest.
 local function optional(name: string, fn: () -> ())
 	local ok, err = pcall(fn)
 	if not ok then
@@ -81,10 +81,11 @@ local function boot()
 	Harvest.start(civilians.list)
 
 	-- Phase 2.3: a cleared block is followed by a bigger crowd elsewhere.
-	local waves: { remaining: () -> number, wave: () -> number }? = nil
+	local wavesModule: any = nil
+	local waves: any = nil
 	optional("waves", function()
-		local Waves = require(script.Parent.Waves)
-		waves = Waves.start({
+		wavesModule = require(script.Parent.Waves)
+		waves = wavesModule.start({
 			civilians = civilians,
 			heightAt = world.heightAt,
 			bounds = world.bounds,
@@ -93,15 +94,82 @@ local function boot()
 	end)
 
 	-- Phase 3.2: humans with launchers, who do not like being harvested.
+	local survivorsModule: any = nil
 	optional("survivors", function()
-		local Survivors = require(script.Parent.Survivors)
-		Survivors.start({
+		survivorsModule = require(script.Parent.Survivors)
+		survivorsModule.start({
 			getPod = getPod,
 			getPlayer = getPlayer,
 			heightAt = world.heightAt,
 			bounds = world.bounds,
 		})
 	end)
+
+	-- A new run: new chunk, new crowd, same machine but undamaged. The score is the
+	-- one thing that crosses over, which is the whole point of dying.
+	local function newRun()
+		local player = getPlayer()
+		if not player then
+			return
+		end
+
+		local runCaptures = player:GetAttribute("Captures")
+		if type(runCaptures) ~= "number" then
+			runCaptures = 0
+		end
+		local total = player:GetAttribute("Total")
+		if type(total) ~= "number" then
+			total = 0
+		end
+		local runIndex = player:GetAttribute("Run")
+		if type(runIndex) ~= "number" then
+			runIndex = 0
+		end
+
+		player:SetAttribute("Total", total + runCaptures)
+		player:SetAttribute("Captures", 0)
+		player:SetAttribute("Run", runIndex + 1)
+		player:SetAttribute("Remaining", 0)
+
+		-- Reseed. terrain.generate clears the voxels and the town itself.
+		world = Terrain.generate(math.random(1, 2147483647))
+
+		-- Population first rebinds to the new ground, then rebuilds on it.
+		civilians = Civilians.start(world.heightAt, getPod, world.bounds, getLight)
+		civilians.reset()
+
+		local wavesOk, wavesErr = pcall(function()
+			if wavesModule ~= nil then
+				waves = wavesModule.start({
+					civilians = civilians,
+					heightAt = world.heightAt,
+					bounds = world.bounds,
+					getPod = getPod,
+				})
+				wavesModule.reset()
+			end
+		end)
+		if not wavesOk then
+			publish("SubsystemError", "waves reset: " .. tostring(wavesErr))
+		end
+
+		local survivorsOk, survivorsErr = pcall(function()
+			if survivorsModule ~= nil then
+				survivorsModule.start({
+					getPod = getPod,
+					getPlayer = getPlayer,
+					heightAt = world.heightAt,
+					bounds = world.bounds,
+				})
+				survivorsModule.reset()
+			end
+		end)
+		if not survivorsOk then
+			publish("SubsystemError", "survivors reset: " .. tostring(survivorsErr))
+		end
+
+		Tripod.reset(player, world.spawnPoint, world.heightAt, world.bounds)
+	end
 
 	-- Publish what the HUD needs: how many are left in this block.
 	task.spawn(function()
@@ -136,6 +204,12 @@ local function boot()
 		if player:GetAttribute("Captures") == nil then
 			player:SetAttribute("Captures", 0)
 		end
+		if player:GetAttribute("Total") == nil then
+			player:SetAttribute("Total", 0)
+		end
+		if player:GetAttribute("Run") == nil then
+			player:SetAttribute("Run", 1)
+		end
 		Tripod.spawn(player, world.spawnPoint, world.heightAt, world.bounds)
 
 		inputEvent.OnServerEvent:Connect(function(sender: Player, move: any, turn: any, aim: any)
@@ -144,6 +218,25 @@ local function boot()
 			end
 			local look = if typeof(aim) == "Vector3" then aim else nil
 			Tripod.setInput(player, tonumber(move) or 0, tonumber(turn) or 0, look)
+		end)
+
+		-- The machine falls: wait the death beat, then put down new ground.
+		player:GetAttributeChangedSignal("Downed"):Connect(function()
+			if player:GetAttribute("Downed") ~= true then
+				return
+			end
+			task.delay(Config.Run.OverDelay, function()
+				if player.Parent == nil or player:GetAttribute("Downed") ~= true then
+					return
+				end
+				local ok, err = pcall(newRun)
+				if not ok then
+					publish("SubsystemError", "new run: " .. tostring(err))
+					-- Never leave the pilot stuck down if the reseed failed.
+					player:SetAttribute("Downed", false)
+					player:SetAttribute("Health", Config.Health.Max * 0.5)
+				end
+			end)
 		end)
 	end
 

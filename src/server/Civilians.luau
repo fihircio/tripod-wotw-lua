@@ -546,4 +546,34 @@ function Civilians.start(
 	return API
 end
 
+-- A new run: wipe the crowd and stand a fresh one up on the current ground. The
+-- deps are already rebound by the time Main calls this (start() rebinds first).
+function Civilians.reset()
+	for i = #CIVS, 1, -1 do
+		local c = CIVS[i]
+		if c.model.Parent ~= nil then
+			c.model:Destroy()
+		end
+	end
+	CIVS = {}
+	MODELS = {}
+	ELAPSED = 0
+	USED_JITTER = {}
+	RNG = Random.new(Config.Chunk.Seed + math.floor(os.clock() * 1000) % 997)
+
+	CLUSTERS = {}
+	local midX = (BOUNDS.minX + BOUNDS.maxX) * 0.5
+	local midZ = (BOUNDS.minZ + BOUNDS.maxZ) * 0.5
+	local span = math.min(BOUNDS.maxX - BOUNDS.minX, BOUNDS.maxZ - BOUNDS.minZ) * 0.5
+	for i = 1, CLUSTER_COUNT do
+		local angle = (i / CLUSTER_COUNT) * math.pi * 2 + RNG:NextNumber(0, 0.6)
+		local radius = span * RNG:NextNumber(0.35, 0.7)
+		CLUSTERS[i] = { x = midX + math.cos(angle) * radius, z = midZ + math.sin(angle) * radius }
+	end
+
+	for _ = 1, Config.Civilians.Count do
+		Civilians.spawnOne(nil)
+	end
+end
+
 return Civilians

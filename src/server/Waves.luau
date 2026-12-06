@@ -296,4 +296,12 @@ function Waves.start(deps: Deps): Api
 	return API
 end
 
+-- A new run starts at wave 1 on new ground: forget the old block and its crowd.
+function Waves.reset()
+	STATE.wave = 1
+	STATE.emptyFor = 0
+	STATE.lastCentre = nil
+	STATE.crowdCentre = nil
+end
+
 return Waves

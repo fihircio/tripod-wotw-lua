@@ -104,18 +104,42 @@ end
 local _, shieldFill = bar("Shield", 0, 7, Color3.fromRGB(94, 190, 255))
 local _, hullFill = bar("Hull", 11, 11, Color3.fromRGB(214, 74, 58))
 
+-- The end of a run: the machine kneels, the chunk is about to be replaced, and
+-- the score is the only thing that survives.
+local fallen = Instance.new("Frame")
+fallen.Name = "Fallen"
+fallen.Size = UDim2.fromScale(1, 1)
+fallen.BackgroundColor3 = Color3.fromRGB(6, 4, 4)
+fallen.BackgroundTransparency = 0.42
+fallen.Visible = false
+fallen.ZIndex = 3
+fallen.Parent = gui
+
 local downedLabel = Instance.new("TextLabel")
 downedLabel.Name = "Downed"
 downedLabel.AnchorPoint = Vector2.new(0.5, 0.5)
-downedLabel.Position = UDim2.fromScale(0.5, 0.36)
-downedLabel.Size = UDim2.fromOffset(620, 60)
+downedLabel.Position = UDim2.fromScale(0.5, 0.38)
+downedLabel.Size = UDim2.fromOffset(760, 60)
 downedLabel.BackgroundTransparency = 1
 downedLabel.Font = Enum.Font.GothamBlack
-downedLabel.TextSize = 42
+downedLabel.TextSize = 44
 downedLabel.TextColor3 = Color3.fromRGB(230, 60, 50)
-downedLabel.Text = "MACHINE DOWN"
-downedLabel.Visible = false
-downedLabel.Parent = gui
+downedLabel.Text = "THE MACHINE HAS FALLEN"
+downedLabel.ZIndex = 4
+downedLabel.Parent = fallen
+
+local fallenStats = Instance.new("TextLabel")
+fallenStats.Name = "FallenStats"
+fallenStats.AnchorPoint = Vector2.new(0.5, 0.5)
+fallenStats.Position = UDim2.fromScale(0.5, 0.46)
+fallenStats.Size = UDim2.fromOffset(760, 56)
+fallenStats.BackgroundTransparency = 1
+fallenStats.Font = Enum.Font.Gotham
+fallenStats.TextSize = 18
+fallenStats.TextColor3 = Color3.fromRGB(200, 175, 160)
+fallenStats.Text = ""
+fallenStats.ZIndex = 4
+fallenStats.Parent = fallen
 
 -- ---- self-report tape ------------------------------------------------------
 local tape = Instance.new("TextLabel")
@@ -242,11 +266,18 @@ local function refresh()
 	lastHealth = health
 
 	local downed = player:GetAttribute("Downed") == true
-	downedLabel.Visible = downed
-	downedLabel.Text = "MACHINE DOWN"
+	fallen.Visible = downed
+	if downed then
+		fallenStats.Text = string.format(
+			"harvested %d this run  ·  %d all told  ·  run %d  ·  new ground breaking",
+			numberAttribute("Captures", 0),
+			numberAttribute("Total", 0),
+			numberAttribute("Run", 1)
+		)
+	end
 end
 
-for _, attribute in ipairs({ "Captures", "Health", "Shield", "Downed", "Remaining" }) do
+for _, attribute in ipairs({ "Captures", "Health", "Shield", "Downed", "Remaining", "Total", "Run" }) do
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 refresh()

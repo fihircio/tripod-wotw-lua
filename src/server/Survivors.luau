@@ -645,4 +645,21 @@ function Survivors.start(deps: Deps): Api
 	return API
 end
 
+-- A new run: the launchers go home and a fresh set takes post on the new ground.
+function Survivors.reset()
+	for i = #SURVIVORS, 1, -1 do
+		local survivor = SURVIVORS[i]
+		if survivor.model.Parent ~= nil then
+			survivor.model:Destroy()
+		end
+	end
+	SURVIVORS = {}
+	refreshEdge()
+	for _ = 1, Config.Survivors.Count do
+		local x, z, groundY = spawnSpot()
+		local jitter = RNG:NextNumber(-FLEE_JITTER, FLEE_JITTER)
+		SURVIVORS[#SURVIVORS + 1] = build(x, z, groundY, jitter)
+	end
+end
+
 return Survivors

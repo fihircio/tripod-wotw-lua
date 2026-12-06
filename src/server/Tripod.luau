@@ -160,12 +160,11 @@ end
 -- after DownTime. That is the whole fail loop for this slice.
 local function vitals(state: State, now: number, dt: number)
 	if state.downed then
-		if now >= state.reviveAt then
-			state.downed = false
-			state.health = Config.Health.Max * 0.5
-			state.shield = Config.Shield.Max * 0.5
-			state.lastHitAt = now
-			state.rebootAt = 0
+		-- Run over. The machine does not stand back up on its own any more: Main
+		-- reseeds the chunk and calls Tripod.reset, because death has to cost
+		-- something or the waves and the launchers mean nothing.
+		if state.reviveAt == 0 then
+			state.reviveAt = now + Config.Run.OverDelay
 		end
 	else
 		-- The rule lives in Damage.luau and is proved by tests/Damage.spec.luau.
@@ -273,6 +272,37 @@ function Tripod.applyDamage(player: Player, amount: number, _from: Vector3?): (n
 		state.rebootAt = now + Config.Shield.RebootDelay
 	end
 	return hull, state.health <= 1e-3
+end
+
+-- A new run on new ground: same machine, no damage, no momentum, no memory.
+function Tripod.reset(player: Player, at: Vector3, heightAt: HeightFn, bounds: Bounds)
+	local state = active[player]
+	if not state then
+		return
+	end
+	state.heightAt = heightAt
+	state.bounds = bounds
+
+	local x, z = clampToBounds(state, at.X, at.Z)
+	local y = heightAt(x, z) + Config.Legs.HipHeight
+	state.hood.CFrame = CFrame.new(x, y, z)
+
+	state.groundY = y - Config.Legs.HipHeight
+	state.yaw = 0
+	state.speed = 0
+	state.move = 0
+	state.turn = 0
+	state.downed = false
+	state.reviveAt = 0
+	state.health = Config.Health.Max
+	state.shield = Config.Shield.Max
+	state.lastHitAt = 0
+	state.rebootAt = 0
+	state.publishAt = 0
+
+	state.player:SetAttribute("Downed", false)
+	state.player:SetAttribute("Health", Config.Health.Max)
+	state.player:SetAttribute("Shield", Config.Shield.Max)
 end
 
 return Tripod

@@ -81,12 +81,22 @@ local Config = {
 
 	Destruction = {
 		Dwell = 1.1,
-		MaxPartsPerSecond = 6,
+		-- Bodies created per second across all buildings. A fracture costs
+		-- ChunksPerBuilding, so this is really "one building every
+		-- ChunksPerBuilding / MaxPartsPerSecond seconds".
+		MaxPartsPerSecond = 24,
 		ScorchRadius = 14,
+		ChunksPerBuilding = 8,
+		DebrisLifetime = 25,
 		-- How hard a part is thrown when it finally gives way.
 		BlastSpeed = 42,
 		BlastLift = 18,
 		BlastSpin = 2.5,
+	},
+
+	-- The run itself. Hull at zero ends it: the chunk reseeds and the score carries.
+	Run = {
+		OverDelay = 6,
 	},
 
 	Health = {
