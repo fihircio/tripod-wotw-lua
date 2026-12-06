@@ -80,6 +80,10 @@ local Config = {
 		Dwell = 1.1,
 		MaxPartsPerSecond = 6,
 		ScorchRadius = 14,
+		-- How hard a part is thrown when it finally gives way.
+		BlastSpeed = 42,
+		BlastLift = 18,
+		BlastSpin = 2.5,
 	},
 
 	Health = {

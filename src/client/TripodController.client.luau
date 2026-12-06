@@ -22,6 +22,34 @@ local hood = tripod:WaitForChild("Hood", 15) :: BasePart
 local inputEvent = Remotes.get("TripodInput")
 local harvestEvent = Remotes.get("Harvest")
 
+-- Sound is wired but silent until the ids in Config.Audio are real uploads: a
+-- Roblox Sound cannot play anything that was not uploaded, so the flag decides.
+local function makeSound(id: number, volume: number, looped: boolean): Sound?
+	if not Config.Audio.Enabled or id == 0 then
+		return nil
+	end
+	local sound = Instance.new("Sound")
+	sound.SoundId = "rbxassetid://" .. tostring(id)
+	sound.Volume = volume
+	sound.Looped = looped
+	sound.Parent = game:GetService("SoundService")
+	return sound
+end
+
+local beamHum = makeSound(Config.Audio.Beam, Config.Audio.BeamVolume, true)
+local horn = makeSound(Config.Audio.Horn, 0.7, false)
+
+local lastWave = 0
+player:GetAttributeChangedSignal("Wave"):Connect(function()
+	local wave = player:GetAttribute("Wave")
+	if type(wave) == "number" and wave > lastWave then
+		lastWave = wave
+		if horn then
+			horn:Play()
+		end
+	end
+end)
+
 camera.CameraType = Enum.CameraType.Scriptable
 UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 
@@ -143,9 +171,15 @@ task.spawn(function()
 				beam.Transparency = 0.58
 			end
 			beamLight.Enabled = true
+			if beamHum and not beamHum.IsPlaying then
+				beamHum:Play()
+			end
 		else
 			beam.Transparency = 1
 			beamLight.Enabled = false
+			if beamHum and beamHum.IsPlaying then
+				beamHum:Stop()
+			end
 		end
 		task.wait(interval)
 	end

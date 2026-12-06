@@ -12,6 +12,7 @@ local HarvestRules = require(Shared:WaitForChild("HarvestRules"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Tripod = require(script.Parent.Tripod)
+local Destruction = require(script.Parent.Destruction)
 
 local Harvest = {}
 
@@ -85,6 +86,12 @@ function Harvest.start(getCivilians: () -> { Model })
 			local previous = player:GetAttribute("Captures")
 			player:SetAttribute("Captures", (if type(previous) == "number" then previous else 0) + taken)
 		end
+
+		-- The same accepted shot also scars the world it lands on: grass turns to
+		-- basalt, and a building part held in the beam comes apart. Harvest still
+		-- owns who is taken; destruction only reacts to where the beam landed. It
+		-- runs last so a world-side failure cannot swallow a capture.
+		Destruction.impact(aimPoint, axis.Unit)
 	end)
 end
 
