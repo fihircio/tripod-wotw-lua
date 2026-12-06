@@ -1,32 +1,46 @@
 # Playtest checklist
 
-Five things decide whether the walk reads as a machine or as a bug. Run them in
-order; each one names what "wrong" looks like.
+Run these in order. Each names what "wrong" looks like.
 
-1. **Never three legs in the air.** Watch a full 360° turn and a 50-stud straight
-   walk. At no point should more than one foot leave the ground. If two go up, the
-   gait budget is being exceeded — check `StepDuration` against `Pod.MaxSpeed`.
-2. **Feet plant on what is there, walls stay walls.** Walk across a crater rim: the
-   foot should sit on the surface, not hover above it and not sink into it. Walk into
-   a building: the machine should stop, not pass through and not climb the wall (a
-   12-stud building is above the 9-stud climb limit; a low ruin is meant to be
-   climbable). A hovering foot means the ground raycast is missing the part.
-3. **No hyperextension.** On the steepest crater rim, the uphill knee must stay bent.
-   A straight, locked leg (or one that flips outward) means the foot target exceeded
-   `Femur + Tibia`; the `IK.solve` reach flag should have caught it — check that the
-   rig is dimming unreachable feet.
-4. **Civilians flee and get caught.** Approach a group: they should run away from the
-   pod, not through buildings, and stop at the chunk edge. Hold LMB aimed at two or
-   three of them: they lift into the hood and disappear, and the counter goes up by
-   the number you took.
-5. **The counter is honest.** Fire at empty ground: the counter must not move. Fire
-   from across the map at a visible civilian: nothing should be captured (the server
-   re-checks range and cone; a client that lies gets nothing).
+## The walk
 
-## Feel notes (not bugs yet)
+1. **Never three legs in the air.** Full 360° turn, then 50 studs straight. At most
+   one foot leaves the ground. Two up means `StepDuration` is too slow for
+   `Pod.MaxSpeed` — the stride formula is in the README.
+2. **Feet plant on what is there; walls stay walls.** Cross a crater rim: the foot
+   sits on the surface, not hovering and not sunk. Walk into a building: it stops
+   the machine (9-stud climb limit), without passing through or climbing it.
+3. **No hyperextension.** On the steepest rim the uphill knee stays bent. A locked
+   straight leg means the foot target exceeded `Femur + Tibia`.
 
-- Dust without a thud reads light; audio is the next cheap win.
-- The hood leans with the terrain normal, not with the footfall. It should also dip
-  on each step — that is the next animation pass.
-- Walking backward looks wrong because the feet lead backward too; reverse should
-  step behind, not ahead.
+## The hunt
+
+4. **Light changes behaviour.** Sweep the lamp over a cluster: they scatter at speed.
+   Kill the beam and approach: they creep. If both behave the same, `Nerve` factors
+   or `Config.Spot` are wrong.
+5. **Capture is server-honest.** Fire at empty ground: counter does not move. Fire
+   from far away at someone visible: nothing is captured.
+6. **Waves arrive.** Clear the opening crowd; after `Waves.Delay` a bigger crowd
+   appears at least `Waves.Radius` from you and 120 from the last block. HUD count
+   tracks people alive, not people spawned.
+
+## The world
+
+7. **The beam bites.** Hold it on a building: after ~1.1 s of dwell it comes apart
+   and tumbles. Grass under the beam turns to basalt. `MACHINE DOWN` should not
+   appear from this alone.
+
+## The resistance
+
+8. **Survivors telegraph.** A launcher glows and a tracer appears for 0.6 s before a
+   rocket. Breaking line of sight during that window cancels it — that is the escape.
+9. **Shield before hull.** A rocket drains the cyan strip first; the hull takes the
+   overflow and the screen flashes red. Several rockets get you to `MACHINE DOWN`.
+10. **Buildings are cover.** Survivors inside a building's footprint must not be able
+    to hit you, and their rockets must not pass through walls.
+
+## After any failure
+
+The tape in the bottom-left is the whole diagnosis: red for boot failure, amber for a
+subsystem that threw (it names itself), and one grey status line with pod, civilian
+count, town parts and whether there is ground under the middle of the chunk.
