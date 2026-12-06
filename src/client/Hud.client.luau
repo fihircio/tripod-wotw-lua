@@ -164,18 +164,51 @@ LogService.MessageOut:Connect(function(message: string, kind: Enum.MessageType)
 	end
 end)
 
-local function watchBootError()
-	local found = ReplicatedStorage:FindFirstChild("BootError")
-	if found and found:IsA("StringValue") then
-		push("SERVER BOOT FAILED: " .. found.Value)
+local function watchServerMarkers()
+	local boot = ReplicatedStorage:FindFirstChild("BootError")
+	if boot and boot:IsA("StringValue") then
+		push("SERVER BOOT FAILED: " .. boot.Value)
+	end
+	local subsystem = ReplicatedStorage:FindFirstChild("SubsystemError")
+	if subsystem and subsystem:IsA("StringValue") then
+		push("SUBSYSTEM: " .. subsystem.Value)
 	end
 	ReplicatedStorage.ChildAdded:Connect(function(child: Instance)
-		if child.Name == "BootError" and child:IsA("StringValue") then
-			push("SERVER BOOT FAILED: " .. child.Value)
+		if not child:IsA("StringValue") then
+			return
 		end
+		if child.Name == "BootError" then
+			push("SERVER BOOT FAILED: " .. child.Value)
+		elseif child.Name == "SubsystemError" then
+			push("SUBSYSTEM: " .. child.Value)
+		end
+		child:GetPropertyChangedSignal("Value"):Connect(function()
+			push("SUBSYSTEM: " .. child.Value)
+		end)
 	end)
 end
-watchBootError()
+watchServerMarkers()
+
+-- A red flash when the hull takes a hit, so damage is felt without reading a bar.
+local hurt = Instance.new("Frame")
+hurt.Name = "Hurt"
+hurt.Size = UDim2.fromScale(1, 1)
+hurt.BackgroundColor3 = Color3.fromRGB(160, 20, 16)
+hurt.BackgroundTransparency = 1
+hurt.BorderSizePixel = 0
+hurt.ZIndex = 2
+hurt.Parent = gui
+
+local lastHealth = 100
+local function flashDamage(amount: number)
+	if amount <= 0 then
+		return
+	end
+	hurt.BackgroundTransparency = 0.72
+	TweenService:Create(hurt, TweenInfo.new(0.45, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 1,
+	}):Play()
+end
 
 -- ---- readers ---------------------------------------------------------------
 local function numberAttribute(name: string, fallback: number): number
@@ -203,6 +236,10 @@ local function refresh()
 	setBar(hullFill, hull / 100)
 	setBar(shieldFill, shield / 120)
 	hullFill.BackgroundColor3 = if hull < 30 then Color3.fromRGB(240, 60, 45) else Color3.fromRGB(214, 74, 58)
+
+	local health = numberAttribute("Health", 100)
+	flashDamage(lastHealth - health)
+	lastHealth = health
 
 	local downed = player:GetAttribute("Downed") == true
 	downedLabel.Visible = downed

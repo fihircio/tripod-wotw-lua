@@ -7,6 +7,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
+local Damage = require(ReplicatedStorage.Shared.Damage)
 
 local Tripod = {}
 
@@ -167,12 +168,16 @@ local function vitals(state: State, now: number, dt: number)
 			state.rebootAt = 0
 		end
 	else
-		if now - state.lastHitAt > Config.Health.RegenDelay then
-			state.health = math.min(Config.Health.Max, state.health + Config.Health.Regen * dt)
-			if now >= state.rebootAt then
-				state.shield = math.min(Config.Shield.Max, state.shield + Config.Shield.Regen * dt)
-			end
-		end
+		-- The rule lives in Damage.luau and is proved by tests/Damage.spec.luau.
+		local pools = Damage.regen(
+			{ health = state.health, shield = state.shield },
+			Config,
+			dt,
+			now - state.lastHitAt,
+			now >= state.rebootAt
+		)
+		state.health = pools.health
+		state.shield = pools.shield
 		if state.health <= 1e-3 then
 			state.downed = true
 			state.speed = 0
@@ -261,14 +266,12 @@ function Tripod.applyDamage(player: Player, amount: number, _from: Vector3?): (n
 	local now = os.clock()
 	state.lastHitAt = now
 
-	local absorbed = math.min(state.shield, amount * Config.Shield.Absorb)
-	state.shield -= absorbed
-	if state.shield <= 1e-3 then
+	local pools, hull = Damage.apply({ health = state.health, shield = state.shield }, amount, Config)
+	state.health = pools.health
+	state.shield = pools.shield
+	if Damage.collapsed(pools) then
 		state.rebootAt = now + Config.Shield.RebootDelay
 	end
-
-	local hull = amount - absorbed
-	state.health = math.max(0, state.health - hull)
 	return hull, state.health <= 1e-3
 end
 
