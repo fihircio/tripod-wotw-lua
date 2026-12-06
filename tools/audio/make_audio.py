@@ -215,8 +215,8 @@ def periodic_saw_table(k, total, harmonics, tilt):
 def make_beam():
     """Sustained heat-ray hum, 1.5 s, meant to loop under the harvest.
 
-    Two saws detuned by one loop step (53.33 / 54.67 Hz - the beat is exactly
-    one cycle per loop), a 220 Hz body, slow tremolo. Everything is an integer
+    Two saws two loop steps apart (53.33 / 54.67 Hz - a 1.33 Hz beat, exactly
+    two cycles per loop), a 220 Hz body, slow tremolo. Everything is an integer
     harmonic of 0.667 Hz, so sample N-1 flows into sample 0 with no step at all;
     the ends are then ramped to zero over 100 ms so the loop also has no
     audible swell discontinuity. A saw is built additively (1/h, HF tilt) so
@@ -256,7 +256,7 @@ def make_beam():
 def make_horn():
     """Two low horn notes a fifth apart (A2 110 Hz, then E3 164.81 Hz), slow
     raised-cosine attack, long release, breath noise and a small chiff at each
-    entry. Additive partials at 1/h^1.15 with two slightly detuned oscillators
+    entry. Additive partials at 1/h^1.15 with three slightly detuned oscillators
     per note give the usual brass chorus."""
     n = int(round(SAMPLE_RATE * SECONDS["horn.wav"]))
     rng = random.Random(0x30A2C0DE)

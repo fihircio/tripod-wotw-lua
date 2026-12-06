@@ -60,7 +60,9 @@ local Config = {
 	},
 
 	Waves = {
-		PerWave = 6,
+		-- The opening crowd is Civilians.Count (14). Arrivals must be at least that,
+		-- or "a bigger crowd, further out" is a lie the first wave tells.
+		PerWave = 14,
 		MaxWaves = 6,
 		Delay = 8,
 		Radius = 45,
@@ -74,6 +76,7 @@ local Config = {
 		Horn = 0,
 		FootfallVolume = 0.55,
 		BeamVolume = 0.4,
+		HornVolume = 0.7,
 	},
 
 	Destruction = {

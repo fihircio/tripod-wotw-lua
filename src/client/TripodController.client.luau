@@ -37,7 +37,7 @@ local function makeSound(id: number, volume: number, looped: boolean): Sound?
 end
 
 local beamHum = makeSound(Config.Audio.Beam, Config.Audio.BeamVolume, true)
-local horn = makeSound(Config.Audio.Horn, 0.7, false)
+local horn = makeSound(Config.Audio.Horn, Config.Audio.HornVolume, false)
 
 local lastWave = 0
 player:GetAttributeChangedSignal("Wave"):Connect(function()
