@@ -114,10 +114,14 @@ local Config = {
 	},
 
 	Survivors = {
-		Count = 4,
+		-- Balance note: incoming DPS has to beat the shield's recovery or the
+		-- machine is unkillable and the run-over state never happens. Five
+		-- launchers at 26 per 3.6 s is ~36 dps: the shield collapses in about four
+		-- seconds of exposure and the hull follows in about fifteen.
+		Count = 5,
 		Range = 220,
-		Cooldown = 4.5,
-		Damage = 14,
+		Cooldown = 3.6,
+		Damage = 26,
 		Speed = 12,
 		FleeRadius = 120,
 		ProjectileSpeed = 140,
