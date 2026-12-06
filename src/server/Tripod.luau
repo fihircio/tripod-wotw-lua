@@ -26,6 +26,13 @@ export type State = {
 	bounds: Bounds,
 	groundY: number,
 	aim: Vector3,
+	health: number,
+	shield: number,
+	lastHitAt: number,
+	rebootAt: number,
+	downed: boolean,
+	reviveAt: number,
+	publishAt: number,
 }
 
 local EDGE_MARGIN = 14
@@ -97,6 +104,13 @@ function Tripod.spawn(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 		bounds = bounds,
 		groundY = y - Config.Legs.HipHeight,
 		aim = Vector3.new(0, 0, -1),
+		health = Config.Health.Max,
+		shield = Config.Shield.Max,
+		lastHitAt = 0,
+		rebootAt = 0,
+		downed = false,
+		reviveAt = 0,
+		publishAt = 0,
 	}
 
 	model.Parent = workspace
@@ -140,14 +154,55 @@ function Tripod.lightOf(player: Player): { apex: Vector3, dir: Vector3 }?
 	return { apex = apex, dir = state.aim }
 end
 
+-- Vitals run before movement: shield, then hull, then the fail state. A machine at
+-- zero hull is not destroyed, it is down -- no input, legs still holding, back up
+-- after DownTime. That is the whole fail loop for this slice.
+local function vitals(state: State, now: number, dt: number)
+	if state.downed then
+		if now >= state.reviveAt then
+			state.downed = false
+			state.health = Config.Health.Max * 0.5
+			state.shield = Config.Shield.Max * 0.5
+			state.lastHitAt = now
+			state.rebootAt = 0
+		end
+	else
+		if now - state.lastHitAt > Config.Health.RegenDelay then
+			state.health = math.min(Config.Health.Max, state.health + Config.Health.Regen * dt)
+			if now >= state.rebootAt then
+				state.shield = math.min(Config.Shield.Max, state.shield + Config.Shield.Regen * dt)
+			end
+		end
+		if state.health <= 1e-3 then
+			state.downed = true
+			state.speed = 0
+			state.move = 0
+			state.turn = 0
+			state.reviveAt = now + Config.Health.DownTime
+		end
+	end
+
+	if now >= state.publishAt then
+		state.publishAt = now + 0.2
+		state.player:SetAttribute("Health", math.floor(state.health + 0.5))
+		state.player:SetAttribute("Shield", math.floor(state.shield + 0.5))
+		state.player:SetAttribute("Downed", state.downed)
+	end
+end
+
 function Tripod.update(dt: number)
 	dt = math.min(dt, 0.1)
 	for _, state in pairs(active) do
 		local pod = Config.Pod
+		local now = os.clock()
 
-		state.yaw += state.turn * math.rad(pod.TurnRateDeg) * dt
+		vitals(state, now, dt)
+		-- A downed machine takes no input at all, but its legs still hold it up.
+		local drive = if state.downed then 0 else 1
 
-		local target = state.move * pod.MaxSpeed
+		state.yaw += state.turn * drive * math.rad(pod.TurnRateDeg) * dt
+
+		local target = state.move * drive * pod.MaxSpeed
 		local rate = if math.abs(target) > math.abs(state.speed) then pod.Accel else pod.Decel
 		local delta = target - state.speed
 		local step = rate * dt
@@ -165,15 +220,15 @@ function Tripod.update(dt: number)
 			state.speed *= 0.5
 		end
 
-		local target = surfaceAt(state, x, z)
-		if target - state.groundY > MAX_CLIMB then
+		local groundTarget = surfaceAt(state, x, z)
+		if groundTarget - state.groundY > MAX_CLIMB then
 			-- A wall, a building, a crater face: it does not climb, it leans on it.
 			x, z = state.hood.Position.X, state.hood.Position.Z
 			state.speed *= 0.2
-			target = state.groundY
+			groundTarget = state.groundY
 		end
 
-		state.groundY += (target - state.groundY) * math.min(1, dt * 8)
+		state.groundY += (groundTarget - state.groundY) * math.min(1, dt * 8)
 		local y = state.groundY + Config.Legs.HipHeight
 		state.hood.CFrame = CFrame.new(x, y, z) * CFrame.Angles(0, state.yaw, 0)
 	end
@@ -194,6 +249,27 @@ function Tripod.positionOf(player: Player): Vector3?
 		return nil
 	end
 	return state.hood.Position
+end
+
+-- Take a hit: the shield eats Absorb of it until it collapses (then it reboots on a
+-- timer), and the rest reaches the hull. Returns (hull damage, went down).
+function Tripod.applyDamage(player: Player, amount: number, _from: Vector3?): (number, boolean)
+	local state = active[player]
+	if not state or state.downed or amount <= 0 then
+		return 0, false
+	end
+	local now = os.clock()
+	state.lastHitAt = now
+
+	local absorbed = math.min(state.shield, amount * Config.Shield.Absorb)
+	state.shield -= absorbed
+	if state.shield <= 1e-3 then
+		state.rebootAt = now + Config.Shield.RebootDelay
+	end
+
+	local hull = amount - absorbed
+	state.health = math.max(0, state.health - hull)
+	return hull, state.health <= 1e-3
 end
 
 return Tripod

@@ -133,6 +133,44 @@ local function footfallDust(at: Vector3)
 	Debris:AddItem(puff, 0.85)
 end
 
+-- Sound is wired but silent until someone uploads the WAVs in assets/audio and
+-- fills in Config.Audio. A Roblox Sound cannot play anything that is not an
+-- uploaded asset, so the flag is the switch, not a guess.
+local footfallSound: Sound? = nil
+do
+	local audio = Config.Audio
+	if audio.Enabled and audio.Footfall ~= 0 then
+		local holder = Instance.new("Part")
+		holder.Name = "FootfallSpeaker"
+		holder.Anchored = true
+		holder.CanCollide = false
+		holder.CanQuery = false
+		holder.Transparency = 1
+		holder.Size = Vector3.new(1, 1, 1)
+		holder.Parent = rig
+
+		local sound = Instance.new("Sound")
+		sound.SoundId = "rbxassetid://" .. tostring(audio.Footfall)
+		sound.Volume = audio.FootfallVolume
+		sound.RollOffMode = Enum.RollOffMode.InverseTapered
+		sound.RollOffMaxDistance = 260
+		sound.Parent = holder
+		footfallSound = sound
+	end
+end
+
+local function playFootfall(at: Vector3)
+	if footfallSound == nil then
+		return
+	end
+	local holder = footfallSound.Parent
+	if holder and holder:IsA("BasePart") then
+		holder.CFrame = CFrame.new(at + Vector3.new(0, 2, 0))
+	end
+	footfallSound.TimePosition = 0
+	footfallSound:Play()
+end
+
 local gait = Gait.new(legCfg, Vector3.new)
 local lastPos = hood.Position
 local upSmooth = Vector3.new(0, 1, 0)
@@ -197,6 +235,7 @@ RunService.RenderStepped:Connect(function(dt: number)
 
 			if foot.planted and not parts.wasDown then
 				footfallDust(foot.pos)
+				playFootfall(foot.pos)
 			end
 			parts.wasDown = foot.planted
 		end

@@ -58,6 +58,53 @@ local Config = {
 		Cooldown = 0.35,
 		FireHz = 5,
 	},
+
+	Waves = {
+		PerWave = 6,
+		MaxWaves = 6,
+		Delay = 8,
+		Radius = 45,
+	},
+
+	Audio = {
+		-- Flip Enabled to true only once the three ids below are real uploads.
+		Enabled = false,
+		Footfall = 0,
+		Beam = 0,
+		Horn = 0,
+		FootfallVolume = 0.55,
+		BeamVolume = 0.4,
+	},
+
+	Destruction = {
+		Dwell = 1.1,
+		MaxPartsPerSecond = 6,
+		ScorchRadius = 14,
+	},
+
+	Health = {
+		Max = 100,
+		Regen = 1.5,
+		RegenDelay = 6,
+		DownTime = 6,
+	},
+
+	Shield = {
+		Max = 120,
+		Regen = 8,
+		RebootDelay = 4,
+		Absorb = 0.8,
+	},
+
+	Survivors = {
+		Count = 4,
+		Range = 220,
+		Cooldown = 4.5,
+		Damage = 14,
+		Speed = 12,
+		FleeRadius = 120,
+		ProjectileSpeed = 140,
+	},
 }
 
 return Config

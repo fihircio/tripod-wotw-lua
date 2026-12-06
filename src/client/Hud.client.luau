@@ -1,11 +1,12 @@
 --!strict
--- Pilot HUD: crosshair, harvest counter, and a self-report tape.
+-- Pilot HUD: crosshair, harvest counter, hull and shield, and a self-report tape.
 --
 -- The tape exists because a Roblox client cannot see server errors: without it a
 -- failed boot looks exactly like "the world is empty and nothing happens".
 local Players = game:GetService("Players")
 local LogService = game:GetService("LogService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local player = Players.LocalPlayer
@@ -34,7 +35,7 @@ ring.Parent = reticle
 local counter = Instance.new("TextLabel")
 counter.Name = "Captures"
 counter.Position = UDim2.fromOffset(28, 24)
-counter.Size = UDim2.fromOffset(360, 54)
+counter.Size = UDim2.fromOffset(420, 54)
 counter.BackgroundTransparency = 1
 counter.Font = Enum.Font.GothamBold
 counter.TextSize = 30
@@ -43,17 +44,80 @@ counter.TextColor3 = Color3.fromRGB(232, 210, 190)
 counter.Text = "HARVESTED  0"
 counter.Parent = gui
 
+local remainingLabel = Instance.new("TextLabel")
+remainingLabel.Name = "Remaining"
+remainingLabel.Position = UDim2.fromOffset(30, 78)
+remainingLabel.Size = UDim2.fromOffset(420, 20)
+remainingLabel.BackgroundTransparency = 1
+remainingLabel.Font = Enum.Font.Gotham
+remainingLabel.TextSize = 15
+remainingLabel.TextXAlignment = Enum.TextXAlignment.Left
+remainingLabel.TextColor3 = Color3.fromRGB(190, 160, 130)
+remainingLabel.Text = ""
+remainingLabel.Parent = gui
+
 local subtitle = Instance.new("TextLabel")
-subtitle.Position = UDim2.fromOffset(30, 78)
-subtitle.Size = UDim2.fromOffset(460, 22)
+subtitle.Position = UDim2.fromOffset(30, 100)
+subtitle.Size = UDim2.fromOffset(520, 20)
 subtitle.BackgroundTransparency = 1
 subtitle.Font = Enum.Font.Gotham
-subtitle.TextSize = 14
+subtitle.TextSize = 13
 subtitle.TextXAlignment = Enum.TextXAlignment.Left
 subtitle.TextColor3 = Color3.fromRGB(150, 130, 120)
 subtitle.Text = "WASD to walk  ·  mouse to look  ·  hold M1 to harvest"
 subtitle.Parent = gui
 
+-- ---- hull and shield -------------------------------------------------------
+local panel = Instance.new("Frame")
+panel.Name = "Vitals"
+panel.AnchorPoint = Vector2.new(0.5, 1)
+panel.Position = UDim2.new(0.5, 0, 1, -86)
+panel.Size = UDim2.fromOffset(280, 34)
+panel.BackgroundTransparency = 1
+panel.Parent = gui
+
+local function bar(name: string, y: number, height: number, colour: Color3): (Frame, Frame)
+	local back = Instance.new("Frame")
+	back.Name = name .. "Back"
+	back.Position = UDim2.fromOffset(0, y)
+	back.Size = UDim2.fromOffset(280, height)
+	back.BackgroundColor3 = Color3.fromRGB(18, 16, 16)
+	back.BackgroundTransparency = 0.25
+	back.BorderSizePixel = 0
+	back.Parent = panel
+
+	local fill = Instance.new("Frame")
+	fill.Name = name .. "Fill"
+	fill.Size = UDim2.fromScale(1, 1)
+	fill.BackgroundColor3 = colour
+	fill.BorderSizePixel = 0
+	fill.Parent = back
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromRGB(0, 0, 0)
+	stroke.Transparency = 0.6
+	stroke.Parent = back
+
+	return back, fill
+end
+
+local _, shieldFill = bar("Shield", 0, 7, Color3.fromRGB(94, 190, 255))
+local _, hullFill = bar("Hull", 11, 11, Color3.fromRGB(214, 74, 58))
+
+local downedLabel = Instance.new("TextLabel")
+downedLabel.Name = "Downed"
+downedLabel.AnchorPoint = Vector2.new(0.5, 0.5)
+downedLabel.Position = UDim2.fromScale(0.5, 0.36)
+downedLabel.Size = UDim2.fromOffset(620, 60)
+downedLabel.BackgroundTransparency = 1
+downedLabel.Font = Enum.Font.GothamBlack
+downedLabel.TextSize = 42
+downedLabel.TextColor3 = Color3.fromRGB(230, 60, 50)
+downedLabel.Text = "MACHINE DOWN"
+downedLabel.Visible = false
+downedLabel.Parent = gui
+
+-- ---- self-report tape ------------------------------------------------------
 local tape = Instance.new("TextLabel")
 tape.Name = "Tape"
 tape.AnchorPoint = Vector2.new(0, 1)
@@ -113,15 +177,42 @@ local function watchBootError()
 end
 watchBootError()
 
-local function refreshCounter()
-	local caught = player:GetAttribute("Captures")
-	if type(caught) ~= "number" then
-		caught = 0
-	end
-	counter.Text = string.format("HARVESTED  %d", caught)
+-- ---- readers ---------------------------------------------------------------
+local function numberAttribute(name: string, fallback: number): number
+	local value = player:GetAttribute(name)
+	return if type(value) == "number" then value else fallback
 end
-player:GetAttributeChangedSignal("Captures"):Connect(refreshCounter)
-refreshCounter()
+
+local function setBar(fill: Frame, fraction: number)
+	fill.Size = UDim2.fromScale(math.clamp(fraction, 0, 1), 1)
+end
+
+local function refresh()
+	counter.Text = string.format("HARVESTED  %d", numberAttribute("Captures", 0))
+
+	local left = player:GetAttribute("Remaining")
+	if type(left) == "number" then
+		remainingLabel.Text = string.format("%d still alive in this block", left)
+	else
+		remainingLabel.Text = ""
+	end
+
+	-- Hull and shield scale to their own maxima, published by the server.
+	local hull = numberAttribute("Health", 100)
+	local shield = numberAttribute("Shield", 0)
+	setBar(hullFill, hull / 100)
+	setBar(shieldFill, shield / 120)
+	hullFill.BackgroundColor3 = if hull < 30 then Color3.fromRGB(240, 60, 45) else Color3.fromRGB(214, 74, 58)
+
+	local downed = player:GetAttribute("Downed") == true
+	downedLabel.Visible = downed
+	downedLabel.Text = "MACHINE DOWN"
+end
+
+for _, attribute in ipairs({ "Captures", "Health", "Shield", "Downed", "Remaining" }) do
+	player:GetAttributeChangedSignal(attribute):Connect(refresh)
+end
+refresh()
 
 -- One line that answers "is there a world, a walker, and anyone to harvest?"
 task.spawn(function()
