@@ -9,6 +9,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
+local Arrival = require(Shared:WaitForChild("Arrival"))
 
 local player = Players.LocalPlayer
 local camera = Workspace.CurrentCamera
@@ -56,6 +57,14 @@ UserInputService.MouseBehavior = Enum.MouseBehavior.LockCenter
 local yawOffset = 0
 local pitch = 0.30
 local firing = false
+local arrivalT = 0
+local shake = 0
+
+-- The landing is felt, not just seen: the server tells every client when the
+-- machine hits, and the camera pays for it.
+Remotes.get("Impact").OnClientEvent:Connect(function(_at: Vector3)
+	shake = 1
+end)
 
 UserInputService.InputChanged:Connect(function(input: InputObject)
 	if input.UserInputType == Enum.UserInputType.MouseMovement then
@@ -104,6 +113,29 @@ local function updateCamera(dt: number)
 	local back = Vector3.new(math.sin(yaw), 0, math.cos(yaw))
 	local distance = 62
 	local camPos = target + back * (distance * math.cos(pitch)) + Vector3.new(0, distance * math.sin(pitch), 0)
+
+	-- Arrival: the camera stands back and looks up at the thing coming down, then
+	-- hands over to the chase rig as the legs unfold.
+	local arriving = player:GetAttribute("Arriving") == true
+	arrivalT = if arriving then arrivalT + dt else 0
+	if arriving then
+		local frame = Arrival.frame(arrivalT, Config.Arrival)
+		local blend = if frame.phase == "fall" then 0 else frame.reach
+		local cinematic = pos + back * 96 + Vector3.new(0, 6, 0)
+		camPos = cinematic:Lerp(camPos, blend)
+		shake = math.max(shake, frame.shake)
+	end
+
+	shake = math.max(0, shake - dt * 1.7)
+	if shake > 0 then
+		local magnitude = shake * 0.9
+		camPos += Vector3.new(
+			(math.random() - 0.5) * magnitude,
+			(math.random() - 0.5) * magnitude,
+			(math.random() - 0.5) * magnitude
+		)
+	end
+
 	camera.CFrame = camera.CFrame:Lerp(CFrame.lookAt(camPos, target + Vector3.new(0, 3, 0)), math.clamp(dt * 8, 0, 1))
 end
 

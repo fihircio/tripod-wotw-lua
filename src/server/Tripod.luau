@@ -8,6 +8,8 @@ local RunService = game:GetService("RunService")
 
 local Config = require(ReplicatedStorage.Shared.Config)
 local Damage = require(ReplicatedStorage.Shared.Damage)
+local Arrival = require(ReplicatedStorage.Shared.Arrival)
+local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local Tripod = {}
 
@@ -34,6 +36,8 @@ export type State = {
 	downed: boolean,
 	reviveAt: number,
 	publishAt: number,
+	arrivalElapsed: number?,
+	impacted: boolean,
 }
 
 local EDGE_MARGIN = 14
@@ -112,9 +116,12 @@ function Tripod.spawn(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 		downed = false,
 		reviveAt = 0,
 		publishAt = 0,
+		arrivalElapsed = 0,
+		impacted = false,
 	}
 
 	model.Parent = workspace
+	player:SetAttribute("Arriving", true)
 	active[player] = state
 
 	if not started then
@@ -153,6 +160,19 @@ function Tripod.lightOf(player: Player): { apex: Vector3, dir: Vector3 }?
 	local size = Config.Pod.HoodSize
 	local apex = (state.hood.CFrame * CFrame.new(0, 1.2, -size[3] * 0.5)).Position
 	return { apex = apex, dir = state.aim }
+end
+
+-- A sphere that cuts a bowl of the given radius and depth into the surface. The
+-- radius/depth pair is converted into a sphere (r, offset) by similar triangles, or
+-- a naive FillBall would dig a shaft tens of studs deep.
+local function carveCrater(at: Vector3)
+	local cfg = Config.Arrival
+	local radius = cfg.CraterRadius
+	local depth = math.max(cfg.CraterDepth, 0.5)
+	local sphere = (radius * radius + depth * depth) / (2 * depth)
+	local offset = sphere - depth
+	local centre = Vector3.new(at.X, at.Y - Config.Legs.HipHeight - offset, at.Z)
+	workspace.Terrain:FillBall(centre, sphere, Enum.Material.Air)
 end
 
 -- Vitals run before movement: shield, then hull, then the fail state. A machine at
@@ -201,6 +221,28 @@ function Tripod.update(dt: number)
 		local now = os.clock()
 
 		vitals(state, now, dt)
+
+		-- Arrival: it falls, it hits, it unfolds. No input until the legs are down.
+		if state.arrivalElapsed ~= nil then
+			state.arrivalElapsed += dt
+			local frame = Arrival.frame(state.arrivalElapsed, Config.Arrival)
+			local here = state.hood.Position
+			local baseY = state.groundY + Config.Legs.HipHeight
+			state.hood.CFrame = CFrame.new(here.X, baseY + frame.dropY, here.Z) * CFrame.Angles(0, state.yaw, 0)
+
+			if frame.phase == "impact" and not state.impacted then
+				state.impacted = true
+				carveCrater(here)
+				Remotes.get("Impact"):FireAllClients(here)
+			end
+
+			if frame.done then
+				state.arrivalElapsed = nil
+				state.player:SetAttribute("Arriving", false)
+			end
+			continue
+		end
+
 		-- A downed machine takes no input at all, but its legs still hold it up.
 		local drive = if state.downed then 0 else 1
 
@@ -300,6 +342,9 @@ function Tripod.reset(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 	state.rebootAt = 0
 	state.publishAt = 0
 
+	state.arrivalElapsed = 0
+	state.impacted = false
+	state.player:SetAttribute("Arriving", true)
 	state.player:SetAttribute("Downed", false)
 	state.player:SetAttribute("Health", Config.Health.Max)
 	state.player:SetAttribute("Shield", Config.Shield.Max)

@@ -13,6 +13,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local Config = require(Shared:WaitForChild("Config"))
 local Gait = require(Shared:WaitForChild("Gait"))
 local IK = require(Shared:WaitForChild("IK"))
+local Arrival = require(Shared:WaitForChild("Arrival"))
 
 local legCfg = Config.Legs
 
@@ -176,53 +177,99 @@ local gait = Gait.new(legCfg, Vector3.new)
 local lastPos = hood.Position
 local upSmooth = Vector3.new(0, 1, 0)
 local bobPhase = 0
+local arrivalT = 0
+local deathT = 0
+local player = Players.LocalPlayer
+
+-- The folded pose both cinematics interpolate through: legs drawn up against the
+-- body. Reach 1 is a planted leg; reach 0 is this.
+local function foldedFoot(i: number, centre: Vector3, fwd: Vector3, right: Vector3): Vector3
+	local rad = math.rad(legCfg.RestAnglesDeg[i])
+	local rest = fwd * (math.cos(rad) * legCfg.HipRadius) + right * (math.sin(rad) * legCfg.HipRadius)
+	return centre + rest * 0.25 + Vector3.new(0, -2.4, 0)
+end
 
 RunService.RenderStepped:Connect(function(dt: number)
 	local pos = hood.Position
 
-	-- The world was reseeded and the machine moved to new ground. Feet remembered
-	-- from the old chunk would stretch a leg across the map before catching up.
+	-- New ground: feet from the old chunk would stretch a leg across the map, and
+	-- both cinematics restart with the world.
 	if (pos - lastPos).Magnitude > 60 then
 		gait = Gait.new(legCfg, Vector3.new)
 		lastPos = pos
+		arrivalT = 0
+		deathT = 0
 	end
 
 	local velocity = (pos - lastPos) / math.max(dt, 1e-3)
 	lastPos = pos
 
 	local fwd = hood.CFrame.LookVector
-	local downed = Players.LocalPlayer:GetAttribute("Downed") == true
+	local right = Vector3.new(-fwd.Z, 0, fwd.X)
 
-	-- Down: the legs stop where they are and the body settles. A dead machine that
-	-- keeps walking would undo the whole point of the fail state.
-	if not downed then
-	gait = Gait.step(gait, dt, {
-		origin = pos,
-		forward = fwd,
-		velocity = velocity,
-		groundAt = function(x: number, z: number): number
-			return groundAt(x, z, pos.Y)
-		end,
-	})
+	local arriving = player:GetAttribute("Arriving") == true
+	local downed = player:GetAttribute("Downed") == true
+	arrivalT = if arriving then arrivalT + dt else 0
+	deathT = if downed then deathT + dt else 0
+
+	local arrival: any = if arriving then Arrival.frame(arrivalT, Config.Arrival) else nil
+	local falling = arrival ~= nil and arrival.phase == "fall"
+	local collapse: any = if downed then Arrival.collapse(deathT, Config.Death) else nil
+
+	-- The gait only runs when the machine is on its feet: during the fall it would
+	-- seed feet 190 studs up in the air, and a dead machine must not keep walking.
+	if not falling and not downed then
+		gait = Gait.step(gait, dt, {
+			origin = pos,
+			forward = fwd,
+			velocity = velocity,
+			groundAt = function(x: number, z: number): number
+				return groundAt(x, z, pos.Y)
+			end,
+		})
 	end
 
 	-- Lean into the slope, but lag it: a heavy machine does not snap its head.
 	local normal = surfaceNormal(pos)
 	upSmooth = upSmooth:Lerp(normal, math.clamp(dt * 4, 0, 1))
 
-	-- Slow vertical breathing on the body, synced to how fast the legs are working.
 	bobPhase += dt * (2.2 + math.abs(velocity.Magnitude) * 0.18)
-	local bob = if downed then 0 else math.sin(bobPhase) * 0.45
-	local bodyPos = pos + Vector3.new(0, bob, 0)
+	local bob = if downed or falling then 0 else math.sin(bobPhase) * 0.45
+
+	local lift = 0
+	if arrival then
+		lift = arrival.bodyLift
+	elseif collapse then
+		lift = collapse.sink
+	end
+
+	local bodyPos = pos + Vector3.new(0, bob + lift, 0)
 	local chassisCF = CFrame.lookAt(bodyPos, bodyPos + fwd, upSmooth)
-	if downed then
-		chassisCF = chassisCF * CFrame.new(0, -4.5, 0) * CFrame.Angles(math.rad(14), 0, math.rad(9))
+
+	-- Impact shudder through the whole frame.
+	if arrival and arrival.shake > 0 then
+		local s = arrival.shake * 0.4
+		chassisCF = chassisCF * CFrame.Angles((math.random() - 0.5) * s, 0, (math.random() - 0.5) * s)
+	end
+	if collapse then
+		chassisCF = chassisCF * CFrame.Angles(collapse.tilt, 0, collapse.tilt * 0.45)
 	end
 
 	chassis.CFrame = chassisCF
 	carapace.CFrame = chassisCF * CFrame.new(0, halfY + 0.6, -hoodSize.Z * 0.04) * CFrame.Angles(math.rad(-6), 0, 0)
 	dome.CFrame = chassisCF * CFrame.new(0, halfY + 2.6, -hoodSize.Z * 0.1)
 	eye.CFrame = chassisCF * CFrame.new(0, 1.2, -hoodSize.Z * 0.5 - 0.2)
+
+	-- The eye is the last thing to go.
+	if collapse then
+		eye.Transparency = (1 - collapse.light) * 0.85
+		emitter.Transparency = (1 - collapse.light) * 0.85
+		spot.Enabled = collapse.light > 0.05 and not falling
+	else
+		eye.Transparency = 0
+		emitter.Transparency = 0
+		spot.Enabled = not falling
+	end
 
 	-- Aim the lamp along the camera's look, but cast from the eye.
 	local camera = Workspace.CurrentCamera
@@ -238,24 +285,38 @@ RunService.RenderStepped:Connect(function(dt: number)
 	end
 
 	for i, parts in ipairs(legParts) do
-		local foot = gait.feet[i]
-		if foot then
-			local rest = foot.rest
-			local hip = bodyPos + rest
-			local pole = rest.Unit
-			local knee, reachable = IK.solve(hip, foot.pos, pole, legCfg.Femur, legCfg.Tibia)
+		local rad = math.rad(legCfg.RestAnglesDeg[i])
+		local rest = fwd * (math.cos(rad) * legCfg.HipRadius) + right * (math.sin(rad) * legCfg.HipRadius)
+		local hip = bodyPos + rest
 
-			placeSegment(parts.femur, hip, knee, 1.6)
-			placeSegment(parts.tibia, knee, foot.pos, 1.25)
-			parts.knee.CFrame = CFrame.new(knee, foot.pos)
-			parts.foot.CFrame = CFrame.new(foot.pos + Vector3.new(0, 0.7, 0))
-			parts.foot.Transparency = if reachable then 0 else 0.35
+		local gaitFoot = gait.feet[i]
+		local planted = gaitFoot ~= nil and gaitFoot.planted
+		local target = if gaitFoot then gaitFoot.pos else foldedFoot(i, bodyPos, fwd, right)
 
-			if foot.planted and not parts.wasDown then
-				footfallDust(foot.pos)
-				playFootfall(foot.pos)
-			end
-			parts.wasDown = foot.planted
+		if falling then
+			target = foldedFoot(i, bodyPos, fwd, right)
+			planted = false
+		elseif arrival and arrival.reach < 1 then
+			target = foldedFoot(i, bodyPos, fwd, right):Lerp(target, arrival.reach)
+			planted = arrival.reach > 0.97
+		elseif collapse then
+			target = target:Lerp(foldedFoot(i, bodyPos, fwd, right), 1 - collapse.reach)
+			planted = false
 		end
+
+		local pole = rest.Unit
+		local knee, reachable = IK.solve(hip, target, pole, legCfg.Femur, legCfg.Tibia)
+
+		placeSegment(parts.femur, hip, knee, 1.6)
+		placeSegment(parts.tibia, knee, target, 1.25)
+		parts.knee.CFrame = CFrame.new(knee, target)
+		parts.foot.CFrame = CFrame.new(target + Vector3.new(0, 0.7, 0))
+		parts.foot.Transparency = if reachable then 0 else 0.35
+
+		if planted and not parts.wasDown and arrival == nil then
+			footfallDust(target)
+			playFootfall(target)
+		end
+		parts.wasDown = planted
 	end
 end)

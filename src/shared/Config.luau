@@ -94,6 +94,20 @@ local Config = {
 		BlastSpin = 2.5,
 	},
 
+	-- The two cinematics. Arrival: it falls, it hits, it unfolds. Death: it folds.
+	Arrival = {
+		DropHeight = 190,
+		FallDuration = 2.2,
+		ImpactHold = 0.45,
+		EmergeDuration = 3.4,
+		CraterRadius = 20,
+		CraterDepth = 9,
+	},
+
+	Death = {
+		Duration = 4.2,
+	},
+
 	-- The run itself. Hull at zero ends it: the chunk reseeds and the score carries.
 	Run = {
 		OverDelay = 6,

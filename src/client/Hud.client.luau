@@ -265,6 +265,12 @@ local function refresh()
 	flashDamage(lastHealth - health)
 	lastHealth = health
 
+	local arriving = player:GetAttribute("Arriving") == true
+	reticle.Visible = not arriving
+	subtitle.Text = if arriving
+		then "the machine is coming down"
+		else "WASD to walk  ·  mouse to look  ·  hold M1 to harvest"
+
 	local downed = player:GetAttribute("Downed") == true
 	fallen.Visible = downed
 	if downed then
@@ -277,7 +283,7 @@ local function refresh()
 	end
 end
 
-for _, attribute in ipairs({ "Captures", "Health", "Shield", "Downed", "Remaining", "Total", "Run" }) do
+for _, attribute in ipairs({ "Captures", "Health", "Shield", "Downed", "Arriving", "Remaining", "Total", "Run" }) do
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 refresh()
