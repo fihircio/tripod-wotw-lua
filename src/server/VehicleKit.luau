@@ -24,7 +24,7 @@ export type FireDeps = {
 	colour: Color3?,
 }
 
-type Flight = { part: BasePart, damage: number, player: Player, bornAt: number }
+type Flight = { part: BasePart, damage: number, player: Player, bornAt: number, speed: number }
 
 local live: { [Model]: boolean } = {}
 local flights: { Flight } = {}
@@ -52,7 +52,22 @@ function VehicleKit.register(model: Model, health: number)
 	live[model] = true
 end
 
+-- A reseed destroys models directly (no fireballs over fresh ground), which would
+-- otherwise leave dead keys behind forever. prune() runs before anything iterates.
+local function prune()
+	for model in pairs(live) do
+		if model.Parent == nil then
+			live[model] = nil
+		end
+	end
+end
+
+function VehicleKit.unregister(model: Model)
+	live[model] = nil
+end
+
 function VehicleKit.list(): { Model }
+	prune()
 	local out: { Model } = {}
 	for model in pairs(live) do
 		if model.Parent ~= nil then
@@ -84,6 +99,7 @@ end
 -- Every registered vehicle within radius of a point. Used by the beam.
 -- Returns how many were destroyed, so the caller can score it.
 function VehicleKit.damageNear(point: Vector3, radius: number, amount: number): number
+	prune()
 	local kills = 0
 	for model in pairs(live) do
 		local root = model.PrimaryPart
@@ -155,6 +171,7 @@ function VehicleKit.launch(deps: FireDeps)
 		damage = deps.damage,
 		player = deps.player,
 		bornAt = os.clock(),
+		speed = math.max(deps.speed, 1),
 	})
 end
 
@@ -181,8 +198,7 @@ local function stepFlights(dt: number)
 				shell:Destroy()
 				table.remove(flights, i)
 			else
-				local speed = 150
-				local flap = math.min(distance, speed * dt)
+				local flap = math.min(distance, flight.speed * dt)
 				shell.CFrame = CFrame.lookAt(shell.Position + delta.Unit * flap, aim)
 			end
 		end

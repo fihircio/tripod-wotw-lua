@@ -68,7 +68,7 @@ type Heli = {
 -- Behaviour numbers Config does not carry. Reported in the handoff; nothing here
 -- is a balance decision, they are all "how the airframe behaves".
 -- ---------------------------------------------------------------------------
-local MIN_SPAWN_DIST = 200 -- studs from the pod at spawn (the task's number)
+local MIN_SPAWN_DIST = 200 -- studs from the pod at spawn
 local SPAWN_SPREAD = 110 -- how much further out than that a spawn may land
 local SPAWN_SPACING = 70 -- studs between two helicopters
 local SPAWN_MARGIN = 16 -- keep spawns and the orbit off the chunk edge
