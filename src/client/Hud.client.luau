@@ -245,7 +245,7 @@ local function setBar(fill: Frame, fraction: number)
 end
 
 local function refresh()
-	counter.Text = string.format("HARVESTED  %d", numberAttribute("Captures", 0))
+	counter.Text = string.format("HARVESTED  %d   ·   WRECKED  %d", numberAttribute("Captures", 0), numberAttribute("Kills", 0))
 
 	local left = player:GetAttribute("Remaining")
 	if type(left) == "number" then
@@ -267,9 +267,13 @@ local function refresh()
 
 	local arriving = player:GetAttribute("Arriving") == true
 	reticle.Visible = not arriving
+	local sky = player:GetAttribute("Weather")
 	subtitle.Text = if arriving
 		then "the machine is coming down"
-		else "WASD to walk  ·  mouse to look  ·  hold M1 to harvest"
+		else string.format(
+			"WASD walk  ·  mouse look  ·  M1 harvest  ·  L sky (%s)",
+			if type(sky) == "string" then sky else "clear"
+		)
 
 	local downed = player:GetAttribute("Downed") == true
 	fallen.Visible = downed
@@ -283,7 +287,7 @@ local function refresh()
 	end
 end
 
-for _, attribute in ipairs({ "Captures", "Health", "Shield", "Downed", "Arriving", "Remaining", "Total", "Run" }) do
+for _, attribute in ipairs({ "Captures", "Kills", "Health", "Shield", "Downed", "Arriving", "Remaining", "Total", "Run", "Weather" }) do
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 refresh()

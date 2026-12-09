@@ -13,6 +13,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local Tripod = require(script.Parent.Tripod)
 local Destruction = require(script.Parent.Destruction)
+local VehicleKit = require(script.Parent.VehicleKit)
 
 local Harvest = {}
 
@@ -85,6 +86,14 @@ function Harvest.start(getCivilians: () -> { Model })
 			lastFire[player] = now
 			local previous = player:GetAttribute("Captures")
 			player:SetAttribute("Captures", (if type(previous) == "number" then previous else 0) + taken)
+		end
+
+		-- Armour under the beam burns. This is what makes a tank a target rather
+		-- than a tax: the harvester and the heat ray are the same device.
+		local kills = VehicleKit.damageNear(aimPoint, Config.Beam.VehicleRadius, Config.Beam.VehicleDamage)
+		if kills > 0 then
+			local previous = player:GetAttribute("Kills")
+			player:SetAttribute("Kills", (if type(previous) == "number" then previous else 0) + kills)
 		end
 
 		-- The same accepted shot also scars the world it lands on: grass turns to

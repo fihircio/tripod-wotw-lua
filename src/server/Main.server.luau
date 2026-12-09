@@ -153,6 +153,46 @@ local function boot()
 			publish("SubsystemError", "waves reset: " .. tostring(wavesErr))
 		end
 
+		local tanksOk, tanksErr = pcall(function()
+			if tanksModule ~= nil then
+				tanksModule.start({
+					getPod = getPod,
+					getPlayer = getPlayer,
+					heightAt = world.heightAt,
+					bounds = world.bounds,
+				})
+				tanksModule.reset()
+			end
+		end)
+		if not tanksOk then
+			publish("SubsystemError", "tanks reset: " .. tostring(tanksErr))
+		end
+
+		local helicoptersOk, helicoptersErr = pcall(function()
+			if helicoptersModule ~= nil then
+				helicoptersModule.start({
+					getPod = getPod,
+					getPlayer = getPlayer,
+					heightAt = world.heightAt,
+					bounds = world.bounds,
+				})
+				helicoptersModule.reset()
+			end
+		end)
+		if not helicoptersOk then
+			publish("SubsystemError", "helicopters reset: " .. tostring(helicoptersErr))
+		end
+
+		local weatherOk, weatherErr = pcall(function()
+			if weatherModule ~= nil then
+				local preset = if Config.Weather.Preset == "auto" then weatherModule.next() else Config.Weather.Preset
+				weatherModule.apply(preset)
+			end
+		end)
+		if not weatherOk then
+			publish("SubsystemError", "weather: " .. tostring(weatherErr))
+		end
+
 		local survivorsOk, survivorsErr = pcall(function()
 			if survivorsModule ~= nil then
 				survivorsModule.start({
@@ -170,6 +210,49 @@ local function boot()
 
 		Tripod.reset(player, world.spawnPoint, world.heightAt, world.bounds)
 	end
+
+	-- Phase 4: armour and air. Both are optional and both report their own failure.
+	local tanksModule: any = nil
+	optional("tanks", function()
+		tanksModule = require(script.Parent.Tanks)
+		tanksModule.start({
+			getPod = getPod,
+			getPlayer = getPlayer,
+			heightAt = world.heightAt,
+			bounds = world.bounds,
+		})
+	end)
+
+	local helicoptersModule: any = nil
+	optional("helicopters", function()
+		helicoptersModule = require(script.Parent.Helicopters)
+		helicoptersModule.start({
+			getPod = getPod,
+			getPlayer = getPlayer,
+			heightAt = world.heightAt,
+			bounds = world.bounds,
+		})
+	end)
+
+	-- The sky is a preset, not a constant. "auto" walks the cycle every run.
+	local weatherModule: any = nil
+	optional("weather", function()
+		weatherModule = require(script.Parent.Weather)
+		weatherModule.apply(Config.Weather.Preset)
+	end)
+
+	-- The pilot can walk the presets without leaving Play: L cycles the sky.
+	optional("weather-key", function()
+		local weatherEvent = Remotes.get("Weather")
+		weatherEvent.OnServerEvent:Connect(function(player: Player)
+			if weatherModule == nil then
+				return
+			end
+			local preset = weatherModule.next()
+			weatherModule.apply(preset)
+			player:SetAttribute("Weather", preset)
+		end)
+	end)
 
 	-- Publish what the HUD needs: how many are left in this block.
 	task.spawn(function()
@@ -209,6 +292,9 @@ local function boot()
 		end
 		if player:GetAttribute("Run") == nil then
 			player:SetAttribute("Run", 1)
+		end
+		if weatherModule ~= nil then
+			player:SetAttribute("Weather", weatherModule.current())
 		end
 		Tripod.spawn(player, world.spawnPoint, world.heightAt, world.bounds)
 

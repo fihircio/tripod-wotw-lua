@@ -55,6 +55,11 @@ local Config = {
 		Range = 75,
 		LiftTime = 0.55,
 		MaxPerShot = 3,
+		-- The same beam is the anti-vehicle weapon. At FireHz 5, 16 is ~80 dps:
+		-- a tank (220) dies in under three seconds of dwell, a helicopter (140) in
+		-- under two. Anything less and armour feels invincible.
+		VehicleRadius = 14,
+		VehicleDamage = 16,
 		Cooldown = 0.35,
 		FireHz = 5,
 	},
@@ -94,6 +99,12 @@ local Config = {
 		BlastSpin = 2.5,
 	},
 
+	-- Sky presets live in server/Weather.luau. "auto" walks the Cycle each run.
+	Weather = {
+		Preset = "clear",
+		Cycle = { "clear", "dawn", "overcast", "clear" },
+	},
+
 	-- The two cinematics. Arrival: it falls, it hits, it unfolds. Death: it folds.
 	Arrival = {
 		DropHeight = 190,
@@ -125,6 +136,32 @@ local Config = {
 		Regen = 8,
 		RebootDelay = 4,
 		Absorb = 0.8,
+	},
+
+	Tank = {
+		Count = 2,
+		Range = 260,
+		HoldMin = 130,
+		HoldMax = 220,
+		Speed = 18,
+		Cooldown = 7,
+		Damage = 34,
+		ShellSpeed = 190,
+		Health = 220,
+		Telegraph = 1.0,
+	},
+
+	Helicopter = {
+		Count = 2,
+		Range = 240,
+		Orbit = 120,
+		Altitude = 55,
+		OrbitSpeed = 0.35,
+		Cooldown = 5,
+		Damage = 22,
+		RocketSpeed = 150,
+		Health = 140,
+		Telegraph = 0.7,
 	},
 
 	Survivors = {

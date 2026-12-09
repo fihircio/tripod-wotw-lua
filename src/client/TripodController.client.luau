@@ -79,6 +79,9 @@ UserInputService.InputBegan:Connect(function(input: InputObject, processed: bool
 	end
 	if input.UserInputType == Enum.UserInputType.MouseButton1 then
 		firing = true
+	elseif input.KeyCode == Enum.KeyCode.L then
+		-- Look at the sky, not the fog: cycles clear / dawn / overcast / dusk.
+		Remotes.get("Weather"):FireServer()
 	end
 end)
 
