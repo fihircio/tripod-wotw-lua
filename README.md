@@ -72,9 +72,16 @@ up with, so raising `Pod.MaxSpeed` without touching those two makes the feet ska
 
 ## Sound
 
-Silent by design until you upload the assets. `assets/audio/` has three synthesised
-WAVs (footfall, beam hum, arrival horn); `docs/audio.md` has the upload steps. Paste
-the ids into `Config.Audio` and set `Enabled = true` — the wiring is already there.
+`assets/audio/` has five synthesised WAVs (footfall, beam hum, arrival horn,
+awakening, crash); `docs/audio.md` has the upload steps and the SHA-256 of each file.
+Paste the ids into `Config.Audio` and the game switches from the bundled fallbacks to
+your assets, one event at a time.
+
+**Sound works before you upload anything.** Roblox ships eleven sounds inside every
+client, and `src/shared/Sfx.luau` resolves each event in two steps: an uploaded id if
+there is one, otherwise a `rbxasset://` built-in pitched to fit. Awakening, the
+landing impact, crashing and footfalls are audible today; only the beam hum has no
+honest substitute, so firing stays silent until you upload `beam.wav`.
 
 ## Tests
 

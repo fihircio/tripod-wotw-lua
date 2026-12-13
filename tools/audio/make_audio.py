@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synthesise TRIPOD's three sound assets.
+"""Synthesise TRIPOD's five sound assets.
 
 Roblox will not play a sound until the file behind it has been uploaded, so the
 game is silent by design until the ids in Config.Audio are filled in. This script
@@ -8,8 +8,10 @@ builds the exact WAVs that get uploaded:
     assets/audio/footfall.wav   0.45 s   one planted leg: a low thump plus dirt
     assets/audio/beam.wav       1.50 s   heat-ray hum, seam-free when looped
     assets/audio/horn.wav       2.50 s   a new wave arriving: two low horn notes
+    assets/audio/awaken.wav     3.50 s   unfolding from the crater: a rising groan
+    assets/audio/crash.wav      2.50 s   the hull failing and hitting the ground
 
-All three are 44.1 kHz, 16-bit, mono. Standard library only (wave, struct, math,
+All five are 44.1 kHz, 16-bit, mono. Standard library only (wave, struct, math,
 random, hashlib) and a fixed random seed per file, so two runs produce
 byte-identical output. No numpy, no ffmpeg: this has to run on a bare machine.
 
@@ -35,10 +37,22 @@ INT16_MAX = 32767.0
 ROOT = Path(__file__).resolve().parents[2]
 OUT_DIR = ROOT / "assets" / "audio"
 
-SECONDS = {"footfall.wav": 0.45, "beam.wav": 1.50, "horn.wav": 2.50}
+SECONDS = {
+    "footfall.wav": 0.45,
+    "beam.wav": 1.50,
+    "horn.wav": 2.50,
+    "awaken.wav": 3.50,
+    "crash.wav": 2.50,
+}
 # Peaks are deliberately below full scale: the engine already applies
-# Config.Audio.FootfallVolume / BeamVolume on top of these.
-TARGET_PEAK_DBFS = {"footfall.wav": -1.0, "beam.wav": -3.0, "horn.wav": -2.0}
+# Config.Audio volumes on top of these, and nothing may clip above -0.5 dBFS.
+TARGET_PEAK_DBFS = {
+    "footfall.wav": -1.0,
+    "beam.wav": -3.0,
+    "horn.wav": -2.0,
+    "awaken.wav": -1.0,
+    "crash.wav": -1.0,
+}
 
 
 # --------------------------------------------------------------------------- #
@@ -105,6 +119,15 @@ def exp_env(n, attack_s, tau_s, curve=1.0):
         t = i / SAMPLE_RATE
         out[i] = a * math.exp(-t / tau_s)
     return out
+
+
+def clamp01(x):
+    return 0.0 if x < 0.0 else (1.0 if x > 1.0 else x)
+
+
+def smoothstep(x):
+    x = clamp01(x)
+    return x * x * (3.0 - 2.0 * x)
 
 
 def raised_cos_edge(n, edge):
@@ -330,6 +353,175 @@ def make_horn():
 
 
 # --------------------------------------------------------------------------- #
+# 4. awaken - the machine unfolding out of its crater
+# --------------------------------------------------------------------------- #
+def make_awaken():
+    """~3.5 s of a machine coming up. Three strands, all rising:
+
+    1. the sub: a sine climbing 30 -> 60 Hz, with a little second harmonic;
+    2. the hull: five inharmonic modes around 300-500 Hz, bending up ~4% as the
+       metal strains, each with its own slow creak so it groans rather than hums;
+    3. the servo: a whine that enters late and climbs 520 -> 1850 Hz.
+
+    It is played under a 3.4 s reveal, so it has to start near silent and be at
+    full level when it ends: the global swell never decays. Only the final 6 ms
+    ramp down, and that exists solely so stopping the sound cannot click.
+    """
+    n = int(round(SAMPLE_RATE * SECONDS["awaken.wav"]))
+    rng = random.Random(0xA3A4E11)
+    dur = n / SAMPLE_RATE
+
+    def swell(t):
+        # near silent at 0, full by dur - 0.2 s, then held to the very end
+        return min(1.0, t / (dur - 0.20)) ** 2.2
+
+    # --- 1. the sub, 30 -> 60 Hz --------------------------------------------
+    sub = [0.0] * n
+    phase = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        f = 30.0 * (60.0 / 30.0) ** (t / dur)
+        phase += TAU * f / SAMPLE_RATE
+        sub[i] = (math.sin(phase) + 0.18 * math.sin(2.0 * phase)) * swell(t)
+
+    # --- 2. the hull: 300-500 Hz modes, growing and creaking -----------------
+    modes = (
+        # frequency, creak rate, creak depth, phase offset
+        (307.0, 3.1, 0.35, 0.0),
+        (359.0, 4.7, 0.30, 1.1),
+        (421.0, 2.3, 0.40, 2.2),
+        (467.0, 5.9, 0.25, 0.7),
+        (499.0, 3.7, 0.30, 2.9),
+    )
+    metal = [0.0] * n
+    for f0, creak_hz, depth, ph in modes:
+        for i in range(n):
+            t = i / SAMPLE_RATE
+            gate = smoothstep((t - 0.35) / (dur - 0.55)) ** 1.4
+            creak = 1.0 - depth * (0.5 - 0.5 * math.cos(TAU * creak_hz * t + ph))
+            # phase(t) = f0 * (t + 0.02 t^2/dur): +4% frequency by the end
+            bend = TAU * f0 * (t + 0.02 * t * t / dur)
+            metal[i] += gate * creak * math.sin(bend + ph)
+    metal = normalize(metal)
+
+    # --- 3. the servo whine, entering late and climbing ----------------------
+    servo = [0.0] * n
+    servo_start = 1.65
+    phase = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        if t < servo_start:
+            continue
+        u = (t - servo_start) / (dur - servo_start)
+        f = 520.0 * (1850.0 / 520.0) ** u
+        phase += TAU * f / SAMPLE_RATE * (1.0 + 0.006 * math.sin(TAU * 7.0 * t))
+        env = smoothstep(u * 2.2) * (0.35 + 0.65 * u)
+        servo[i] = (math.sin(phase) + 0.25 * math.sin(2.0 * phase)
+                    + 0.08 * math.sin(3.0 * phase)) * env
+    servo = normalize(servo)
+
+    # --- 4. air: a low rumble and a grind under everything -------------------
+    white = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    rumble = normalize(lowpass(white, 150.0, passes=3))
+    grind = bandpass(white, 300.0, 900.0, passes=2)
+
+    mix = [0.0] * n
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        e = swell(t)
+        mix[i] = (sub[i]
+                  + 0.55 * metal[i]
+                  + 0.34 * servo[i]
+                  + 0.25 * rumble[i] * e
+                  + 0.08 * grind[i] * e)
+
+    sat = math.tanh(1.10)
+    mix = [math.tanh(1.10 * v) / sat for v in mix]
+    mix = highpass(mix, 15.0)  # below the 30 Hz floor; only strips DC
+    mix = normalize(mix, db_to_lin(TARGET_PEAK_DBFS["awaken.wav"]))
+
+    # Ends at full level on purpose: 6 ms to zero is a stop guard, not a fade.
+    fout = int(0.006 * SAMPLE_RATE)
+    for k in range(fout):
+        mix[n - 1 - k] *= 0.5 - 0.5 * math.cos(math.pi * k / fout)
+    return mix
+
+
+# --------------------------------------------------------------------------- #
+# 5. crash - the hull failing and hitting the ground
+# --------------------------------------------------------------------------- #
+def make_crash():
+    """~2.5 s of a hull failing. It is played over a 4.2 s collapse, so it is
+    allowed to end early; it just has to be spent by then.
+
+    1. one huge impact: 55 -> 32 Hz, a 1.5 ms attack, gone in about a second;
+    2. a broadband crack at the moment of failure, then a debris tail of
+       filtered noise that keeps settling, over a low rumble;
+    3. four metallic clanks inside the first second, each a short inharmonic
+       ring, quieter than the last.
+    """
+    n = int(round(SAMPLE_RATE * SECONDS["crash.wav"]))
+    rng = random.Random(0xC7A5B00)
+    dur = n / SAMPLE_RATE
+
+    sig = [0.0] * n
+
+    # --- 1. the impact -------------------------------------------------------
+    f_hi, f_lo, tau_pitch, tau_amp = 55.0, 32.0, 0.12, 0.30
+    phase = 0.0
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        f = f_lo + (f_hi - f_lo) * math.exp(-t / tau_pitch)
+        phase += TAU * f / SAMPLE_RATE
+        atk = min(1.0, t / 0.0015)
+        env = atk * math.exp(-t / tau_amp)
+        sig[i] += (math.sin(phase) + 0.25 * math.sin(2.0 * phase)) * env
+
+    # --- 2. crack, debris, rumble --------------------------------------------
+    white = [rng.uniform(-1.0, 1.0) for _ in range(n)]
+    crack = bandpass(white, 900.0, 6000.0, passes=2)
+    debris = bandpass(white, 220.0, 2400.0, passes=2)
+    rumble = normalize(lowpass(white, 130.0, passes=3))
+    env_crack = exp_env(n, 0.0005, 0.035)
+    env_debris = exp_env(n, 0.004, 0.55)
+    env_rumble = exp_env(n, 0.002, 0.50)
+    for i in range(n):
+        t = i / SAMPLE_RATE
+        # the pile keeps settling: a slow wobble so the tail is not one flat hiss
+        wob = 1.0 - 0.18 * (0.5 - 0.5 * math.cos(TAU * 3.7 * t))
+        sig[i] += (0.28 * crack[i] * env_crack[i]
+                   + 0.26 * debris[i] * env_debris[i] * wob
+                   + 0.35 * rumble[i] * env_rumble[i])
+
+    # --- 3. metallic clanks --------------------------------------------------
+    for ci, t0 in enumerate((0.16, 0.34, 0.55, 0.78)):
+        base = rng.uniform(430.0, 610.0)
+        decay = rng.uniform(0.075, 0.135)
+        amp = 0.38 * (0.82 ** ci)
+        start = int(t0 * SAMPLE_RATE)
+        stop = min(n, start + int(0.45 * SAMPLE_RATE))
+        for i in range(start, stop):
+            tt = (i - start) / SAMPLE_RATE
+            e = math.exp(-tt / decay) * min(1.0, tt / 0.001)
+            ring = (math.sin(TAU * base * tt)
+                    + math.sin(TAU * base * 1.61 * tt)
+                    + math.sin(TAU * base * 2.53 * tt))
+            sig[i] += amp * e * ring / 3.0
+
+    sat = math.tanh(1.25)
+    sig = [math.tanh(1.25 * v) / sat for v in sig]
+    sig = highpass(sig, 18.0)
+    sig = normalize(sig, db_to_lin(TARGET_PEAK_DBFS["crash.wav"]))
+
+    fin, fout = int(0.001 * SAMPLE_RATE), int(0.030 * SAMPLE_RATE)
+    for i in range(fin):
+        sig[i] *= 0.5 - 0.5 * math.cos(math.pi * i / fin)
+    for k in range(fout):
+        sig[n - 1 - k] *= 0.5 - 0.5 * math.cos(math.pi * k / fout)
+    return sig
+
+
+# --------------------------------------------------------------------------- #
 # WAV I/O and the read-back check
 # --------------------------------------------------------------------------- #
 def write_wav(path, samples):
@@ -358,6 +550,15 @@ def inspect(path):
     peak = max((abs(v) for v in ints), default=0) / 32768.0
     rms = math.sqrt(sum(v * v for v in ints) / len(ints)) / 32768.0 if ints else 0.0
     dc = sum(ints) / len(ints) / 32768.0 if ints else 0.0
+
+    def window_rms(seg):
+        if not seg:
+            return 0.0
+        return math.sqrt(sum(v * v for v in seg) / len(seg)) / 32768.0
+
+    head = window_rms(ints[:int(0.05 * rate)])
+    tail = window_rms(ints[-int(0.10 * rate):])
+    peak_index = max(range(len(ints)), key=lambda i: abs(ints[i])) if ints else 0
     return {
         "path": path,
         "frames": frames,
@@ -373,6 +574,11 @@ def inspect(path):
         "sha256": hashlib.sha256(raw_bytes).hexdigest(),
         "first": ints[0] / 32768.0 if ints else 0.0,
         "last": ints[-1] / 32768.0 if ints else 0.0,
+        # first 50 ms and last 100 ms: "starts near silent" / "ends at full
+        # level" / "decays to silence" are claims this script has to prove.
+        "head_dbfs": lin_to_db(head),
+        "tail_dbfs": lin_to_db(tail),
+        "peak_time": peak_index / float(rate),
         "max_step": max((abs(ints[i + 1] - ints[i]) for i in range(len(ints) - 1)), default=0) / 32768.0,
         "seam_step": abs(ints[0] - ints[-1]) / 32768.0 if ints else 0.0,
     }
@@ -381,8 +587,9 @@ def inspect(path):
 def verify():
     print("")
     print("read back from disk:")
-    print("  %-13s %8s %8s %9s %9s %9s %9s %9s %10s"
-          % ("file", "frames", "seconds", "peak", "peak dBFS", "rms dBFS", "first", "last", "bytes"))
+    print("  %-13s %8s %8s %9s %9s %9s %9s %9s %8s %8s %10s"
+          % ("file", "frames", "seconds", "peak", "peak dBFS", "rms dBFS",
+             "first", "last", "head dB", "tail dB", "bytes"))
     ok = True
     for name in SECONDS:
         path = OUT_DIR / name
@@ -400,8 +607,8 @@ def verify():
             problems.append("not 44100 Hz")
         if abs(info["seconds"] - SECONDS[name]) > 0.001:
             problems.append("duration %.3fs" % info["seconds"])
-        if info["peak"] >= 1.0 or info["peak_dbfs"] > -0.001:
-            problems.append("clipped at 0 dBFS")
+        if info["peak"] >= 1.0 or info["peak_dbfs"] > -0.5:
+            problems.append("peak above -0.5 dBFS")
         if name == "beam.wav":
             # Loop check: both ends near zero, and the wrap-around step is no
             # bigger than the ordinary sample-to-sample movement inside the file.
@@ -409,10 +616,27 @@ def verify():
                 problems.append("loop ends not near zero")
             if info["seam_step"] > 0.25 * info["max_step"]:
                 problems.append("seam step looks discontinuous")
-        print("  %-13s %8d %8.3f %9.4f %9.2f %9.2f %9.4f %9.4f %10d"
+        if name == "awaken.wav":
+            # It plays under a 3.4 s reveal: silence at t=0, full at 3.5 s.
+            if info["head_dbfs"] > -45.0:
+                problems.append("starts too loud (%.1f dBFS in the first 50 ms)"
+                                % info["head_dbfs"])
+            if info["tail_dbfs"] < -20.0:
+                problems.append("does not end at full level (%.1f dBFS in the last 100 ms)"
+                                % info["tail_dbfs"])
+        if name == "crash.wav":
+            # Played over a 4.2 s collapse, but must be spent by 2.5 s.
+            if info["peak_time"] > 0.20:
+                problems.append("impact is not at the start (peak at %.2f s)"
+                                % info["peak_time"])
+            if info["tail_dbfs"] > -40.0:
+                problems.append("does not decay to silence (%.1f dBFS in the last 100 ms)"
+                                % info["tail_dbfs"])
+        print("  %-13s %8d %8.3f %9.4f %9.2f %9.2f %9.4f %9.4f %8.1f %8.1f %10d"
               % (name, info["frames"], info["seconds"], info["peak"],
                  info["peak_dbfs"], info["rms_dbfs"], info["first"],
-                 info["last"], info["bytes"]))
+                 info["last"], info["head_dbfs"], info["tail_dbfs"],
+                 info["bytes"]))
         if problems:
             print("      FAIL: " + ", ".join(problems))
             ok = False
@@ -427,6 +651,8 @@ def main(argv):
             ("footfall.wav", make_footfall),
             ("beam.wav", make_beam),
             ("horn.wav", make_horn),
+            ("awaken.wav", make_awaken),
+            ("crash.wav", make_crash),
         )
         for name, fn in builders:
             samples = fn()
@@ -446,8 +672,9 @@ def main(argv):
     if not ok:
         print("audio check FAILED")
         return 1
-    print("audio check passed - the game stays silent until these ids are uploaded "
-          "and Config.Audio.Enabled is true (see docs/audio.md).")
+    print("audio check passed - uploading these ids replaces the bundled fallbacks; "
+          "beam and horn have no fallback, so they stay silent until uploaded "
+          "(see docs/audio.md).")
     return 0
 
 
