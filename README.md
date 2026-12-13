@@ -6,10 +6,14 @@ live in it — while they learn to shoot back. Roblox / Luau, built with Rojo.
 ## First, on a fresh clone
 
 ```bash
-./tools/bootstrap.sh    # fetches the Luau CLI the tests need (gitignored binary)
+./tools/bootstrap.sh    # creates build/, fetches the Luau CLI (gitignored binary)
 ./tools/check.sh        # parse + enum gate
 ./tests/run.sh          # 11 pure-module specs
+rojo build -o build/TRIPOD.rbxlx
 ```
+
+(Without `build/` existing, `rojo build` fails with "No such file or directory" —
+that is the one thing a fresh clone gets wrong.)
 
 Then build the place and open it.
 

@@ -4,6 +4,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.." || exit 1
 
+# git does not track empty directories, so a fresh clone has no build/ or tools/bin/
+# and `rojo build -o build/...` fails with "No such file or directory". Make them.
+mkdir -p build tools/bin
+
 if [ -x tools/bin/luau ] && [ -x tools/bin/luau-compile ]; then
   echo "luau cli already present: $(tools/bin/luau-compile --null /dev/null 2>&1 | head -1 || true)"
   exit 0
