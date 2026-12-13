@@ -23,6 +23,9 @@ local BUILT_IN: { [string]: Source } = {
 	crash = { id = "rbxasset://sounds/impact_explosion_03.mp3", volume = 0.9, speed = 0.6, looped = false },
 	impact = { id = "rbxasset://sounds/action_jump_land.mp3", volume = 0.8, speed = 0.6, looped = false },
 	footfall = { id = "rbxasset://sounds/action_footsteps_plastic.mp3", volume = 0.45, speed = 0.7, looped = false },
+	-- A wave arriving is a distant boom, not a note: the bundled explosion pitched
+	-- right down is honest about that, and better than silence for a gameplay cue.
+	horn = { id = "rbxasset://sounds/impact_explosion_03.mp3", volume = 0.55, speed = 0.35, looped = false },
 }
 
 export type AudioCfg = {
@@ -36,6 +39,8 @@ export type AudioCfg = {
 	FootfallVolume: number,
 	BeamVolume: number,
 	HornVolume: number,
+	AwakenVolume: number,
+	CrashVolume: number,
 }
 
 local UPLOADED: { [string]: string } = {
@@ -53,6 +58,10 @@ local function volumeFor(kind: string, cfg: AudioCfg): number
 		return cfg.HornVolume
 	elseif kind == "footfall" then
 		return cfg.FootfallVolume
+	elseif kind == "awaken" then
+		return cfg.AwakenVolume
+	elseif kind == "crash" then
+		return cfg.CrashVolume
 	end
 	return 0.8
 end

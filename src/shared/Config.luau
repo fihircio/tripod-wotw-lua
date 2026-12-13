@@ -87,6 +87,8 @@ local Config = {
 		FootfallVolume = 0.55,
 		BeamVolume = 0.4,
 		HornVolume = 0.7,
+		AwakenVolume = 0.85,
+		CrashVolume = 0.95,
 	},
 
 	Destruction = {

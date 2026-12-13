@@ -673,8 +673,8 @@ def main(argv):
         print("audio check FAILED")
         return 1
     print("audio check passed - uploading these ids replaces the bundled fallbacks; "
-          "beam and horn have no fallback, so they stay silent until uploaded "
-          "(see docs/audio.md).")
+          "the beam is the only kind with no fallback, so firing stays silent "
+          "until uploaded (see docs/audio.md).")
     return 0
 
 
