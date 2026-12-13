@@ -248,7 +248,10 @@ local function refresh()
 	counter.Text = string.format("HARVESTED  %d   ·   WRECKED  %d", numberAttribute("Captures", 0), numberAttribute("Kills", 0))
 
 	local left = player:GetAttribute("Remaining")
-	if type(left) == "number" then
+	local protected = player:GetAttribute("Protected") == true
+	if protected and player:GetAttribute("Arriving") ~= true then
+		remainingLabel.Text = "hull sealed — nothing can reach you yet"
+	elseif type(left) == "number" then
 		remainingLabel.Text = string.format("%d still alive in this block", left)
 	else
 		remainingLabel.Text = ""
@@ -275,6 +278,9 @@ local function refresh()
 			if type(sky) == "string" then sky else "clear"
 		)
 
+	local protected = player:GetAttribute("Protected") == true and player:GetAttribute("Arriving") ~= true
+	remainingLabel.TextColor3 = if protected then Color3.fromRGB(122, 220, 180) else Color3.fromRGB(190, 160, 130)
+
 	local downed = player:GetAttribute("Downed") == true
 	fallen.Visible = downed
 	if downed then
@@ -287,7 +293,7 @@ local function refresh()
 	end
 end
 
-for _, attribute in ipairs({ "Captures", "Kills", "Health", "Shield", "Downed", "Arriving", "Remaining", "Total", "Run", "Weather" }) do
+for _, attribute in ipairs({ "Captures", "Kills", "Health", "Shield", "Downed", "Arriving", "Protected", "Remaining", "Total", "Run", "Weather" }) do
 	player:GetAttributeChangedSignal(attribute):Connect(refresh)
 end
 refresh()

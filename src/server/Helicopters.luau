@@ -594,7 +594,9 @@ local function step(dt: number)
 	end
 	local state = if player ~= nil then Tripod.get(player) else nil
 	local hood: Vector3? = if state ~= nil then state.hood.Position else pod
-	local downed = player ~= nil and player:GetAttribute("Downed") == true
+	-- Untouchable while the machine is still coming down, and for a grace window
+	-- after it lands: Tripod owns that answer, not each attacker.
+	local downed = player == nil or not Tripod.engageable(player)
 
 	refreshExclusions()
 

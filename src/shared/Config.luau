@@ -113,6 +113,10 @@ local Config = {
 		EmergeDuration = 3.4,
 		CraterRadius = 20,
 		CraterDepth = 9,
+		-- Seconds of untouchability after the legs plant. The arrival locks input
+		-- for six seconds; without a grace window the pilot lands into a volley
+		-- with no way to answer it.
+		GraceSeconds = 4,
 	},
 
 	Death = {

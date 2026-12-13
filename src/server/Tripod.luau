@@ -38,6 +38,7 @@ export type State = {
 	publishAt: number,
 	arrivalElapsed: number?,
 	impacted: boolean,
+	graceUntil: number,
 }
 
 local EDGE_MARGIN = 14
@@ -118,6 +119,7 @@ function Tripod.spawn(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 		publishAt = 0,
 		arrivalElapsed = 0,
 		impacted = false,
+		graceUntil = 0,
 	}
 
 	model.Parent = workspace
@@ -211,6 +213,7 @@ local function vitals(state: State, now: number, dt: number)
 		state.player:SetAttribute("Health", math.floor(state.health + 0.5))
 		state.player:SetAttribute("Shield", math.floor(state.shield + 0.5))
 		state.player:SetAttribute("Downed", state.downed)
+		state.player:SetAttribute("Protected", state.arrivalElapsed ~= nil or now < state.graceUntil)
 	end
 end
 
@@ -238,6 +241,7 @@ function Tripod.update(dt: number)
 
 			if frame.done then
 				state.arrivalElapsed = nil
+				state.graceUntil = os.clock() + Config.Arrival.GraceSeconds
 				state.player:SetAttribute("Arriving", false)
 			end
 			continue
@@ -289,6 +293,20 @@ function Tripod.despawn(player: Player)
 	state.model:Destroy()
 end
 
+-- Can anything hurt, or target, this machine right now? During the arrival it is
+-- untouchable, and for a few seconds after it lands it gets to orient. One answer
+-- here means the three attackers cannot disagree with each other.
+function Tripod.engageable(player: Player): boolean
+	local state = active[player]
+	if not state or state.downed then
+		return false
+	end
+	if state.arrivalElapsed ~= nil then
+		return false
+	end
+	return os.clock() >= state.graceUntil
+end
+
 function Tripod.positionOf(player: Player): Vector3?
 	local state = active[player]
 	if not state then
@@ -301,7 +319,7 @@ end
 -- timer), and the rest reaches the hull. Returns (hull damage, went down).
 function Tripod.applyDamage(player: Player, amount: number, _from: Vector3?): (number, boolean)
 	local state = active[player]
-	if not state or state.downed or amount <= 0 then
+	if not state or amount <= 0 or not Tripod.engageable(player) then
 		return 0, false
 	end
 	local now = os.clock()
@@ -344,6 +362,7 @@ function Tripod.reset(player: Player, at: Vector3, heightAt: HeightFn, bounds: B
 
 	state.arrivalElapsed = 0
 	state.impacted = false
+	state.graceUntil = 0
 	state.player:SetAttribute("Arriving", true)
 	state.player:SetAttribute("Downed", false)
 	state.player:SetAttribute("Health", Config.Health.Max)
