@@ -80,9 +80,9 @@ your assets, one event at a time.
 **Sound works before you upload anything.** Roblox ships eleven sounds inside every
 client, and `src/shared/Sfx.luau` resolves each event in two steps: an uploaded id if
 there is one, otherwise a `rbxasset://` built-in pitched to fit. Awakening, the
-landing impact, crashing, footfalls and the wave horn are audible today (the horn
-``as a pitched-down boom); only the beam hum has no honest substitute, so firing
-stays silent until you upload `beam.wav`.
+landing impact, crashing, footfalls and the wave horn are audible today (the horn as
+a pitched-down boom); only the beam hum has no honest substitute, so firing stays
+silent until you upload `beam.wav`.
 
 ## Tests
 
