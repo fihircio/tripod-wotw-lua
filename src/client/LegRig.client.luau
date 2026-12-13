@@ -14,6 +14,7 @@ local Config = require(Shared:WaitForChild("Config"))
 local Gait = require(Shared:WaitForChild("Gait"))
 local IK = require(Shared:WaitForChild("IK"))
 local Arrival = require(Shared:WaitForChild("Arrival"))
+local SfxPlayer = require(script.Parent.SfxPlayer)
 
 local legCfg = Config.Legs
 
@@ -140,8 +141,8 @@ end
 -- uploaded asset, so the flag is the switch, not a guess.
 local footfallSound: Sound? = nil
 do
-	local audio = Config.Audio
-	if audio.Enabled and audio.Footfall ~= 0 then
+	local sound = SfxPlayer.make("footfall")
+	if sound ~= nil then
 		local holder = Instance.new("Part")
 		holder.Name = "FootfallSpeaker"
 		holder.Anchored = true
@@ -151,9 +152,6 @@ do
 		holder.Size = Vector3.new(1, 1, 1)
 		holder.Parent = rig
 
-		local sound = Instance.new("Sound")
-		sound.SoundId = "rbxassetid://" .. tostring(audio.Footfall)
-		sound.Volume = audio.FootfallVolume
 		sound.RollOffMode = Enum.RollOffMode.InverseTapered
 		sound.RollOffMaxDistance = 260
 		sound.Parent = holder

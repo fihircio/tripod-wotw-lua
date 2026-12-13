@@ -23,22 +23,45 @@ local hood = tripod:WaitForChild("Hood", 15) :: BasePart
 local inputEvent = Remotes.get("TripodInput")
 local harvestEvent = Remotes.get("Harvest")
 
--- Sound is wired but silent until the ids in Config.Audio are real uploads: a
--- Roblox Sound cannot play anything that was not uploaded, so the flag decides.
-local function makeSound(id: number, volume: number, looped: boolean): Sound?
-	if not Config.Audio.Enabled or id == 0 then
-		return nil
-	end
-	local sound = Instance.new("Sound")
-	sound.SoundId = "rbxassetid://" .. tostring(id)
-	sound.Volume = volume
-	sound.Looped = looped
-	sound.Parent = game:GetService("SoundService")
-	return sound
+local SfxPlayer = require(script.Parent.SfxPlayer)
+local SoundService = game:GetService("SoundService")
+
+local beamHum = SfxPlayer.make("beam")
+if beamHum ~= nil then
+	beamHum.Looped = true
+	beamHum.Parent = SoundService
+end
+local horn = SfxPlayer.make("horn")
+if horn ~= nil then
+	horn.Parent = SoundService
 end
 
-local beamHum = makeSound(Config.Audio.Beam, Config.Audio.BeamVolume, true)
-local horn = makeSound(Config.Audio.Horn, Config.Audio.HornVolume, false)
+-- Awakening and dying: the two moments the machine is not itself. Both are one-shots
+-- and both have a bundled fallback, so they are audible before anything is uploaded.
+local lastArriving = player:GetAttribute("Arriving") == true
+if lastArriving then
+	-- The attribute was set before this script started; the first awakening still
+	-- has to be heard.
+	task.delay(0.25, function()
+		SfxPlayer.play("awaken", SoundService)
+	end)
+end
+player:GetAttributeChangedSignal("Arriving"):Connect(function()
+	local now = player:GetAttribute("Arriving") == true
+	if now and not lastArriving then
+		SfxPlayer.play("awaken", SoundService)
+	end
+	lastArriving = now
+end)
+
+local lastDowned = false
+player:GetAttributeChangedSignal("Downed"):Connect(function()
+	local now = player:GetAttribute("Downed") == true
+	if now and not lastDowned then
+		SfxPlayer.play("crash", SoundService)
+	end
+	lastDowned = now
+end)
 
 local lastWave = 0
 player:GetAttributeChangedSignal("Wave"):Connect(function()
@@ -64,6 +87,7 @@ local shake = 0
 -- machine hits, and the camera pays for it.
 Remotes.get("Impact").OnClientEvent:Connect(function(_at: Vector3)
 	shake = 1
+	SfxPlayer.play("impact", SoundService)
 end)
 
 UserInputService.InputChanged:Connect(function(input: InputObject)

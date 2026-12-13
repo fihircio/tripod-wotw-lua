@@ -74,11 +74,16 @@ local Config = {
 	},
 
 	Audio = {
-		-- Flip Enabled to true only once the three ids below are real uploads.
-		Enabled = false,
+		Enabled = true,
+		-- Sounds bundled with every Roblox client, used wherever the synthesised
+		-- WAVs have not been uploaded yet. The beam has no convincing built-in
+		-- substitute, so firing stays silent until assets/audio/beam.wav is uploaded.
+		UseBuiltInFallback = true,
 		Footfall = 0,
 		Beam = 0,
 		Horn = 0,
+		Awaken = 0,
+		Crash = 0,
 		FootfallVolume = 0.55,
 		BeamVolume = 0.4,
 		HornVolume = 0.7,
@@ -136,6 +141,12 @@ local Config = {
 	},
 
 	Shield = {
+		Visual = {
+			Radius = 17,
+			Opacity = 0.84, -- transparency when idle; lower is more opaque
+			Flash = 0.45, -- how much a hit brightens it
+			PulseHz = 0.55,
+		},
 		Max = 120,
 		Regen = 8,
 		RebootDelay = 4,
