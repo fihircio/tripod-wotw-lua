@@ -3,6 +3,16 @@
 A War of the Worlds tripod, walking a procedural suburb, harvesting the people who
 live in it — while they learn to shoot back. Roblox / Luau, built with Rojo.
 
+## First, on a fresh clone
+
+```bash
+./tools/bootstrap.sh    # fetches the Luau CLI the tests need (gitignored binary)
+./tools/check.sh        # parse + enum gate
+./tests/run.sh          # 11 pure-module specs
+```
+
+Then build the place and open it.
+
 ## Run it
 
 ```bash
@@ -72,6 +82,13 @@ the ids into `Config.Audio` and set `Enabled = true` — the wiring is already t
 The CLI has no Vector3; `tests/support/Vector3.luau` supplies the subset the pure
 modules use. Anything touching `game`/`workspace` is verified in Studio — see
 `docs/playtest.md`.
+
+## Toolchain
+
+`tools/bin/` holds the Luau CLI and is gitignored — binaries do not belong in a
+source tree. `./tools/bootstrap.sh` fetches the right build for your platform
+(macOS arm64 or Linux x86_64) and runs the gate to prove it works. Rojo is expected
+on `PATH` (7.x); `rojo build` is the only other thing needed to get a place file.
 
 ## Known limits
 
